@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LM Civitai — settings</title>
+    <meta name="manifest.open_in_tab" content="true" />
+    <link rel="stylesheet" href="../popup/style.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>LM Civitai (private) — settings</h1>
+
+      <form id="backend-form">
+        <fieldset>
+          <legend>LoRA Manager backend</legend>
+          <label for="address">Address (port, host:port or http(s)://host[:port])</label>
+          <div class="row">
+            <input id="address" type="text" placeholder="127.0.0.1:8188" autocomplete="off" spellcheck="false" />
+            <button type="submit" class="primary">Save</button>
+          </div>
+          <div class="row" id="presets"></div>
+          <p class="hint">
+            ComfyUI Desktop usually runs on port <b>8000</b>, a regular ComfyUI install on <b>8188</b>.
+            A non-local address asks for extra host permission.
+          </p>
+          <div class="row">
+            <span id="status-dot" class="dot"></span>
+            <span id="status-text">Not tested yet</span>
+            <button type="button" id="test">Test connection</button>
+          </div>
+          <div class="row" id="perm-row" hidden>
+            <span id="perm-text"></span>
+            <button type="button" id="perm-grant">Grant permission</button>
+          </div>
+        </fieldset>
+      </form>
+
+      <fieldset>
+        <legend>Downloads</legend>
+        <label for="concurrency">Maximum concurrent downloads started by the extension</label>
+        <select id="concurrency">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+        <p class="hint">
+          The queue lives in the LoRA Manager backend. The extension starts waiting items while the browser is open;
+          folder and filename follow LoRA Manager's default settings.
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Civitai</legend>
+        <label class="check"><input type="checkbox" id="showModelPanel" /> Panel with download buttons on model pages</label>
+        <label class="check"><input type="checkbox" id="showCardBadges" /> Status badges on model cards</label>
+        <label class="check"><input type="checkbox" id="hideInLibrary" /> Hide model cards already in the library (shortcut Ctrl+Shift+H)</label>
+        <label class="check"><input type="checkbox" id="hideCreateButton" /> Hide the Create button on model pages</label>
+        <label for="linkOrigin">Domain for links in the popup</label>
+        <select id="linkOrigin">
+          <option value="auto">Automatic (domain I downloaded from)</option>
+          <option value="https://civitai.com">civitai.com</option>
+          <option value="https://civitai.red">civitai.red</option>
+          <option value="https://civitai.green">civitai.green</option>
+        </select>
+        <p class="hint">A fixed domain overrides the site each model was downloaded from.</p>
+      </fieldset>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+body { width: auto; max-height: none; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 18px; margin: 0 0 16px; }
+fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+legend { font-weight: 600; padding: 0 4px; }
+label { display: block; margin-bottom: 6px; }
+label.check { display: flex; gap: 8px; align-items: center; }
+.row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+input[type='text'], select {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+}
+input[type='text'] { flex: 1; min-width: 220px; }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+#status-text.err, #perm-text { color: var(--err); }

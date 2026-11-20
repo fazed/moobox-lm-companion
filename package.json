@@ -1,0 +1,23 @@
+{
+  "name": "lora-manager-browser-extension",
+  "description": "Private Civitai companion for the ComfyUI LoRA Manager backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "tsc --noEmit && wxt build",
+    "build:firefox": "tsc --noEmit && wxt build -b firefox --mv3",
+    "zip": "tsc --noEmit && wxt zip",
+    "zip:firefox": "tsc --noEmit && wxt zip -b firefox --mv3",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4",
+    "wxt": "^0.21.5"
+  }
+}
