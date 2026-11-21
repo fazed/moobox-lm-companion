@@ -49,15 +49,39 @@ interface Row {
   state: HTMLSpanElement;
 }
 
-/** Compact per-row state text (the full label is the tooltip). */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * Mantine's accordion chevron (the exact SVG Civitai renders on its
+ * "Details" card). Points down; CSS rotates it up while the panel is open.
+ */
+function chevronIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 15 15');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute(
+    'd',
+    'M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z',
+  );
+  path.setAttribute('fill', 'currentColor');
+  path.setAttribute('fill-rule', 'evenodd');
+  path.setAttribute('clip-rule', 'evenodd');
+  svg.append(path);
+  return svg;
+}
+
+/**
+ * Compact per-row state text (the full label is the tooltip). In-library and
+ * downloaded-before rows show a Tabler icon instead (drawn by PANEL_CSS).
+ */
 function shortLabel(s: VersionState): string {
   switch (s.state) {
     case 'none':
-      return '';
     case 'in-library':
-      return '✓';
     case 'downloaded-before':
-      return '↓';
+      return '';
     case 'downloading':
       return `${s.progress}%`;
     default:
@@ -318,7 +342,7 @@ export class ModelPanel {
   /** The static skeleton; render() only updates it. */
   private build(): ModelPanel['el'] {
     const headBadge = h('span', { class: 'badge loading' }, 'Loading…');
-    const arrow = h('span', {});
+    const arrow = h('span', { class: 'chevron' }, chevronIcon());
     const list = h('ul', { class: 'versions', 'aria-label': 'Versions' });
     const tools = h(
       'div',
@@ -354,16 +378,14 @@ export class ModelPanel {
         headBadge,
         arrow,
       ),
+      // Toolbar and rows run edge to edge with dividers (like Civitai's
+      // Details card); the button and messages sit in a padded footer.
       h(
         'div',
         { class: 'body' },
-        list,
         tools,
-        download,
-        el.unsupported,
-        el.versionsError,
-        el.others,
-        el.message,
+        list,
+        h('div', { class: 'foot' }, download, el.unsupported, el.versionsError, el.others, el.message),
       ),
     );
     this.root.replaceChildren(h('style', {}, PANEL_CSS), el.panel);
@@ -421,7 +443,6 @@ export class ModelPanel {
 
     el.panel.classList.toggle('collapsed', collapsed);
     el.panel.firstElementChild?.setAttribute('title', collapsed ? 'Expand' : 'Collapse');
-    setText(el.arrow, collapsed ? '▴' : '▾');
     const headState = st ? versionState({ ...st, versions }, this.current) : null;
     el.headBadge.className = `badge ${offline ? 'offline' : headState ? headState.state : 'loading'}`;
     setText(el.headBadge, offline ? 'Offline' : headState ? stateLabel(headState) : 'Loading…');

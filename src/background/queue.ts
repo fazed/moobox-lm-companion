@@ -8,6 +8,7 @@
 import { browser } from 'wxt/browser';
 import { LmApiError, type LmApi } from '@/lib/api';
 import type { QueueAction, QueueSnapshot } from '@/lib/messages';
+import { stillThumbnailUrl } from '@/lib/thumbnail';
 import type { QueueItem, QueueStats, QueueWorkerState } from '@/lib/types';
 import { backend } from './backend';
 
@@ -172,7 +173,8 @@ export async function enqueue(input: {
     modelVersionId: input.versionId,
     modelName: input.modelName,
     versionName: input.versionName,
-    thumbnailUrl: input.thumbnailUrl,
+    // Store a still for video previews so every viewer of the queue can show it.
+    thumbnailUrl: stillThumbnailUrl(input.thumbnailUrl) || undefined,
   });
   const item = res.item as Partial<QueueItem>;
   if (!res.success || !item.download_id) {

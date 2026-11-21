@@ -23,6 +23,7 @@ import {
   type ConnectionState,
 } from '@/lib/popup-state';
 import { getSettings, onSettingsChanged, updateSettings, type Settings } from '@/lib/settings';
+import { stillThumbnailUrl, thumbnailKind } from '@/lib/thumbnail';
 import type { HistoryItem, QueueItem } from '@/lib/types';
 
 const POLL_MS = 1500;
@@ -52,8 +53,34 @@ function modelLink(modelId: number | null, versionId: number | null): string | n
   return modelPageUrl(resolveOrigin(origins.entries, modelId, versionId, origins.lastOrigin, linkOrigin), modelId, versionId);
 }
 
-function thumb(url: string): Node {
-  return url ? h('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'ph' });
+/** Neutral placeholder; shown for missing or broken previews. */
+function placeholder(): HTMLElement {
+  return h('div', { class: 'ph', title: 'No preview' });
+}
+
+/** Swap a failed preview for the placeholder instead of leaving an empty box. */
+function onBroken(event: Event): void {
+  (event.currentTarget as Element | null)?.replaceWith(placeholder());
+}
+
+/**
+ * Row thumbnail. Video previews (stored that way by older versions too) are
+ * turned into a still frame from the Civitai CDN; a video elsewhere shows its
+ * first frame via <video>; anything that fails to load becomes the placeholder.
+ */
+function thumb(raw: string | null | undefined): Node {
+  const url = stillThumbnailUrl(raw);
+  switch (thumbnailKind(url)) {
+    case 'image':
+      return h('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: onBroken });
+    case 'video': {
+      const video = h('video', { src: url, muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true', onerror: onBroken });
+      video.muted = true;
+      return video;
+    }
+    default:
+      return placeholder();
+  }
 }
 
 function titleOf(item: { model_name: string; version_name: string; model_id: number | null; model_version_id: number | null }): Node {
