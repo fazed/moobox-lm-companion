@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryState } from '@/lib/types';
-import { actionableIds, enqueueSummary, isActionableState, planEnqueue } from '@/lib/version-selection';
+import { actionableIds, enqueueSummary, isActionableState, isSingleVersion, planEnqueue } from '@/lib/version-selection';
 
 const states: Record<number, LibraryState> = {
   1: 'none',
@@ -24,23 +24,25 @@ describe('isActionableState', () => {
 });
 
 describe('planEnqueue', () => {
-  it('keeps list order when appending and skips busy/library versions', () => {
-    const plan = planEnqueue(rows(1, 2, 3, 4, 5, 6, 7), stateOf, false);
+  it('keeps list order and skips busy/library versions', () => {
+    const plan = planEnqueue(rows(1, 2, 3, 4, 5, 6, 7), stateOf);
     expect(plan.order.map((v) => v.id)).toEqual([1, 3, 7]);
     expect(plan.skipped.map((v) => v.id)).toEqual([2, 4, 5, 6]);
   });
 
-  it('sends "download now" requests in reverse so the first listed ends up first', () => {
-    const plan = planEnqueue(rows(1, 3, 7), stateOf, true);
-    expect(plan.order.map((v) => v.id)).toEqual([7, 3, 1]);
-    // Each request moves its row to the top: simulate the resulting queue.
-    const queue: number[] = [99];
-    for (const v of plan.order) queue.unshift(v.id);
-    expect(queue).toEqual([1, 3, 7, 99]);
-  });
-
   it('handles a null version id (latest version)', () => {
-    expect(planEnqueue([{ id: null }], () => 'none', true).order).toEqual([{ id: null }]);
+    expect(planEnqueue([{ id: null }], () => 'none').order).toEqual([{ id: null }]);
+  });
+});
+
+describe('isSingleVersion', () => {
+  it('hides the list only for a loaded list of exactly one version', () => {
+    expect(isSingleVersion(1, 1)).toBe(true);
+    // Placeholder row while the version list loads (or failed to load).
+    expect(isSingleVersion(0, 1)).toBe(false);
+    // Page version missing from a one-version list: two rows.
+    expect(isSingleVersion(1, 2)).toBe(false);
+    expect(isSingleVersion(3, 3)).toBe(false);
   });
 });
 
@@ -51,11 +53,11 @@ describe('actionableIds', () => {
 });
 
 describe('enqueueSummary', () => {
-  const base = { added: 0, duplicates: 0, skipped: 0, failed: [], startNow: false };
+  const base = { added: 0, duplicates: 0, skipped: 0, failed: [] };
 
   it('describes single and multiple additions', () => {
     expect(enqueueSummary({ ...base, added: 1 }).text).toBe('Added 1 version to the queue');
-    expect(enqueueSummary({ ...base, added: 3, startNow: true }).text).toBe('Queued 3 versions first; they start when a slot is free');
+    expect(enqueueSummary({ ...base, added: 3 }).text).toBe('Added 3 versions to the queue');
   });
 
   it('mentions duplicates, skipped versions and failures', () => {

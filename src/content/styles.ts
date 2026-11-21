@@ -28,82 +28,85 @@ html[data-lm-hide-create] [data-lm-create] { display: none !important; }
 
 /** Styles for the model-page panel (inside its shadow root). */
 export const PANEL_CSS = `
-:host { all: initial; }
+:host { all: initial; color-scheme: inherit; }
 :host([data-mode="inline"]) { display: block; width: 100%; }
+/* Mantine's CSS variables inherit into the shadow root and follow Civitai's
+   light/dark theme; the literals are the dark-theme fallbacks. */
 .panel {
+  --lm-text: var(--mantine-color-text, #c1c2c5);
+  --lm-dimmed: var(--mantine-color-dimmed, #909296);
+  --lm-bg: var(--mantine-color-default, #25262b);
+  --lm-border: var(--mantine-color-default-border, #373a40);
+  --lm-hover: var(--mantine-color-default-hover, #2c2e33);
+  --lm-accent: var(--mantine-color-blue-filled, #1971c2);
+  --lm-accent-hover: var(--mantine-color-blue-filled-hover, #1864ab);
+  --lm-link: var(--mantine-color-anchor, #4dabf7);
+  --lm-ok: var(--mantine-color-green-text, #51cf66);
+  --lm-busy: var(--mantine-color-blue-text, #4dabf7);
+  --lm-wait: var(--mantine-color-orange-text, #ff922b);
+  --lm-error: var(--mantine-color-error, #ff6b6b);
   position: fixed; right: 16px; bottom: 16px; z-index: 2147483000;
   width: 300px; box-sizing: border-box;
-  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #e6e6e6; background: #1a1b1e; border: 1px solid #373a40;
-  border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45);
-}
-.head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; user-select: none; }
-.head b { flex: 1; font-size: 13px; }
-.body { padding: 0 10px 10px; display: grid; gap: 8px; }
-.collapsed .body { display: none; }
-button {
-  font: inherit; color: inherit; background: #25262b; border: 1px solid #373a40;
-  border-radius: 6px; padding: 5px 8px;
+  font: 13px/1.4 var(--mantine-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  color: var(--lm-text); background: var(--lm-bg); border: 1px solid var(--lm-border);
+  border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.35);
 }
 [hidden] { display: none !important; }
-.versions {
-  list-style: none; margin: 0; padding: 0; max-height: 196px; overflow-y: auto; overscroll-behavior: contain;
-  border: 1px solid #373a40; border-radius: 6px;
-}
-.versions li + li { border-top: 1px solid #373a40; }
-.versions label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; }
-.versions input { margin: 0; flex: none; accent-color: #1971c2; cursor: pointer; }
-.versions .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.versions li.current .name { font-weight: 600; }
-.versions .badge { flex: none; font-size: 10px; padding: 1px 6px; }
-.versions .bar { margin: 0 8px 6px 29px; }
-.tools { display: flex; gap: 12px; font-size: 12px; }
-button.link { background: none; border: 0; padding: 0; color: #4dabf7; cursor: pointer; }
-button.link:hover { text-decoration: underline; }
-.buttons { display: flex; gap: 6px; }
-.buttons button { flex: 1; cursor: pointer; }
-button.primary { background: #1971c2; border-color: #1971c2; color: #fff; }
-button:disabled { opacity: .5; cursor: default; }
-.badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: #373a40; white-space: nowrap; }
+.head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; user-select: none; }
+.head b { flex: 1; font-size: 14px; font-weight: 600; }
+.body { padding: 0 12px 12px; display: grid; gap: 8px; }
+.collapsed .body { display: none; }
+
+.badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--lm-border); white-space: nowrap; }
 .badge.in-library { background: #2f9e44; color: #fff; }
 .badge.downloaded-before { background: #5c7cfa; color: #fff; }
 .badge.queued, .badge.paused { background: #e8590c; color: #fff; }
 .badge.downloading { background: #1971c2; color: #fff; }
 .badge.offline { background: #c92a2a; color: #fff; }
 .badge.loading { opacity: .75; }
-.msg { font-size: 12px; color: #9aa0a6; }
-.msg.err { color: #ff8787; }
-.bar { height: 4px; background: #373a40; border-radius: 2px; overflow: hidden; }
-.bar > div { height: 100%; background: #4dabf7; }
 
-/* Inline in Civitai's sidebar: look like one of its cards. Mantine's CSS
-   variables inherit into the shadow root and follow Civitai's light/dark
-   theme; the literals are the dark-theme fallbacks. */
-:host([data-mode="inline"]) .panel {
-  position: static; width: 100%; z-index: auto; box-shadow: none; border-radius: 4px;
-  font-family: var(--mantine-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  color: var(--mantine-color-text, #c1c2c5);
-  background: var(--mantine-color-default, #25262b);
-  border-color: var(--mantine-color-default-border, #373a40);
+/* Version list: flat rows, the hover background bleeds into the padding so
+   the checkboxes line up with the header text. */
+.versions {
+  list-style: none; margin: 0 -6px; padding: 0;
+  max-height: 168px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--lm-border) transparent;
 }
+.versions label {
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 6px; border-radius: 4px; cursor: pointer; min-height: 22px;
+}
+.versions label:hover { background: var(--lm-hover); }
+.versions input { margin: 0; flex: none; width: 14px; height: 14px; accent-color: var(--lm-accent); cursor: pointer; }
+.versions .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.versions li.current .name { font-weight: 600; }
+.versions li[data-state="in-library"] .name { color: var(--lm-dimmed); }
+.versions .state {
+  flex: none; font-size: 11px; color: var(--lm-dimmed); white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.versions li[data-state="in-library"] .state { color: var(--lm-ok); font-size: 13px; }
+.versions li[data-state="downloaded-before"] .state { font-size: 13px; }
+.versions li[data-state="downloading"] .state { color: var(--lm-busy); }
+.versions li:is([data-state="queued"], [data-state="paused"]) .state { color: var(--lm-wait); }
+.versions li[data-state="failed"] .state { color: var(--lm-error); }
+
+.tools { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+button {
+  font: inherit; color: inherit; cursor: pointer;
+  background: var(--lm-accent); border: 0; border-radius: 4px; padding: 6px 10px;
+}
+button.link { background: none; padding: 0; color: var(--lm-dimmed); }
+button.link:hover { color: var(--lm-link); text-decoration: underline; }
+button.primary { width: 100%; color: #fff; font-weight: 600; }
+button.primary:not(:disabled):hover { background: var(--lm-accent-hover); }
+button:disabled { opacity: .5; cursor: default; }
+
+.msg { font-size: 12px; color: var(--lm-dimmed); }
+.msg.err { color: var(--lm-error); }
+
+/* Inline in Civitai's sidebar: look like one of its cards. */
+:host([data-mode="inline"]) .panel { position: static; width: 100%; z-index: auto; box-shadow: none; border-radius: 4px; }
 :host([data-mode="inline"]) .head { padding: 10px 16px; }
 :host([data-mode="inline"]) .body { padding: 0 16px 16px; }
-:host([data-mode="inline"]) button:not(.link) {
-  background: var(--mantine-color-body, #1a1b1e);
-  border-color: var(--mantine-color-default-border, #373a40);
-  border-radius: 4px; padding: 7px 10px;
-}
-:host([data-mode="inline"]) button.primary {
-  background: var(--mantine-color-blue-filled, #1971c2);
-  border-color: var(--mantine-color-blue-filled, #1971c2); color: #fff;
-}
-:host([data-mode="inline"]) .badge:is(.none, .failed, .loading) {
-  background: var(--mantine-color-default-border, #373a40);
-}
-:host([data-mode="inline"]) .versions,
-:host([data-mode="inline"]) .versions li + li { border-color: var(--mantine-color-default-border, #373a40); }
-:host([data-mode="inline"]) .versions { border-radius: 4px; background: var(--mantine-color-body, #1a1b1e); }
-:host([data-mode="inline"]) button.link { color: var(--mantine-color-anchor, #4dabf7); }
-:host([data-mode="inline"]) .msg { color: var(--mantine-color-dimmed, #9aa0a6); }
-:host([data-mode="inline"]) .msg.err { color: var(--mantine-color-error, #ff8787); }
 `;

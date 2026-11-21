@@ -122,7 +122,7 @@ export interface PanelVersion extends PageVersion {
 }
 
 /**
- * Versions for the panel's dropdown: the backend list when it has one (it
+ * Versions for the panel's version list: the backend list when it has one (it
  * carries library flags and thumbnails), else the page's list with flags
  * from the local library lookup, else none.
  */

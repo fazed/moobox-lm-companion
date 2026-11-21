@@ -20,9 +20,11 @@ trial or analytics.
   popup either way. On any other site than https://civitai.com, .red or .green
   the popup notes that the page is not supported (queue and settings still work).
 - **Model pages** (`/models/<id>?modelVersionId=<vid>`): panel with a
-  version picker (defaults to the version in the URL), *Download via LM* and
-  *Add to queue*, plus status (In library / Previously downloaded / Queued /
-  Downloading x%). It sits inline in Civitai's right sidebar, between the
+  version checklist (defaults to the version in the URL; several versions can
+  be checked at once; hidden for a model with a single version) and one
+  *Download* button that appends them to the queue, plus per-version status
+  (In library / Previously downloaded / Queued / Downloading x%; the progress
+  itself is in the popup). It sits inline in Civitai's right sidebar, between the
   Create button card and the Download card, styled like a Civitai card (follows
   the light/dark theme). The anchor is found via stable traits (the
   `data-tour="model:download"` / `"model:create"` hooks, the `/api/download/models/`
@@ -57,8 +59,8 @@ trial or analytics.
   start (and continue) with the browser closed.
 - The extension only adds rows (`downloads/queue/add`), reads the queue for
   the popup, the badge and the card/panel status, and forwards actions as
-  plain API calls. *Download via LM* adds the row and moves it to the top;
-  it starts as soon as a slot is free. *Pause queue* / *Resume queue* call
+  plain API calls. The panel's *Download* appends rows to the end of the
+  queue; they start as soon as a slot is free. *Pause queue* / *Resume queue* call
   `downloads/queue/pause-all` / `resume-all` (the flag is stored in the
   backend; running downloads continue).
 - The extension detects the worker through `queue_worker: true` in the

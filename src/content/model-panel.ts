@@ -19,7 +19,7 @@ import { panelVersions, type PageModelInfo, type PanelVersion } from '@/lib/page
 import { OWN_HOST_ATTR, type InsertionPoint } from '@/lib/sidebar-anchor';
 import { send, type ModelStatus } from '@/lib/messages';
 import { STATE_LABELS, stateLabel, versionState, type VersionState } from '@/lib/state';
-import { actionableIds, enqueueSummary, planEnqueue } from '@/lib/version-selection';
+import { actionableIds, enqueueSummary, isSingleVersion, planEnqueue } from '@/lib/version-selection';
 import { PANEL_CSS } from './styles';
 
 const HOST_ID = 'lm-ext-model-panel';
@@ -46,21 +46,20 @@ interface Row {
   li: HTMLLIElement;
   cb: HTMLInputElement;
   name: HTMLSpanElement;
-  badge: HTMLSpanElement;
-  bar: HTMLDivElement;
-  fill: HTMLDivElement;
+  state: HTMLSpanElement;
 }
 
+/** Compact per-row state text (the full label is the tooltip). */
 function shortLabel(s: VersionState): string {
   switch (s.state) {
+    case 'none':
+      return '';
     case 'in-library':
-      return '✓ In library';
+      return '✓';
     case 'downloaded-before':
-      return '↓ Downloaded';
+      return '↓';
     case 'downloading':
       return `${s.progress}%`;
-    case 'paused':
-      return `Paused ${s.progress}%`;
     default:
       return STATE_LABELS[s.state];
   }
@@ -103,7 +102,6 @@ export class ModelPanel {
     list: HTMLUListElement;
     tools: HTMLDivElement;
     download: HTMLButtonElement;
-    add: HTMLButtonElement;
     unsupported: HTMLDivElement;
     versionsError: HTMLDivElement;
     others: HTMLDivElement;
@@ -239,6 +237,12 @@ export class ModelPanel {
     return out;
   }
 
+  /** Rows to queue: the checked ones, or the only version (list hidden). */
+  private selected(targets: Target[], versions: PanelVersion[]): Target[] {
+    if (isSingleVersion(versions.length, targets.length)) return targets;
+    return targets.filter((t) => this.checked.has(t.id));
+  }
+
   private stateOf(id: number, versions: PanelVersion[]): VersionState {
     const st = this.status;
     if (!st) return { state: 'none', progress: 0 };
@@ -246,12 +250,13 @@ export class ModelPanel {
     return id === LATEST ? versionState(merged, null) : versionState(merged, id, { exact: true });
   }
 
-  private async enqueue(startNow: boolean): Promise<void> {
+  /** Append the checked versions to the end of the backend queue. */
+  private async enqueue(): Promise<void> {
     if (this.working) return;
     const versions = panelVersions(this.status, this.page);
-    const checked = this.targets(versions).filter((t) => this.checked.has(t.id));
-    const plan = planEnqueue(checked, (id) => this.stateOf(id ?? LATEST, versions).state, startNow);
-    const outcome = { added: 0, duplicates: 0, skipped: plan.skipped.length, failed: [] as string[], startNow };
+    const checked = this.selected(this.targets(versions), versions);
+    const plan = planEnqueue(checked, (id) => this.stateOf(id ?? LATEST, versions).state);
+    const outcome = { added: 0, duplicates: 0, skipped: plan.skipped.length, failed: [] as string[] };
     if (!plan.order.length) {
       ({ text: this.message, isError: this.messageIsError } = enqueueSummary(outcome));
       this.render();
@@ -263,7 +268,7 @@ export class ModelPanel {
     for (const [i, t] of plan.order.entries()) {
       if (this.destroyed) return;
       const progress = plan.order.length > 1 ? ` (${i + 1}/${plan.order.length})` : '';
-      this.message = `${startNow ? 'Queueing first' : 'Adding to queue'}${progress}…`;
+      this.message = `Adding to queue${progress}…`;
       this.render();
       try {
         const res = await send({
@@ -273,7 +278,7 @@ export class ModelPanel {
           modelName,
           versionName: t.name || undefined,
           thumbnailUrl: t.thumbnailUrl ?? undefined,
-          startNow,
+          startNow: false,
         });
         if (res.duplicate) outcome.duplicates++;
         else outcome.added++;
@@ -321,8 +326,7 @@ export class ModelPanel {
       h('button', { class: 'link', type: 'button', onclick: () => this.selectAll() }, 'Select all not in library'),
       h('button', { class: 'link', type: 'button', onclick: () => this.clearSelection() }, 'Clear'),
     );
-    const download = h('button', { class: 'primary', type: 'button', onclick: () => void this.enqueue(true) });
-    const add = h('button', { type: 'button', onclick: () => void this.enqueue(false) });
+    const download = h('button', { class: 'primary', type: 'button', onclick: () => void this.enqueue() });
     const msg = () => h('div', { class: 'msg', hidden: true });
     const el = {
       panel: h('div', { class: 'panel' }),
@@ -331,7 +335,6 @@ export class ModelPanel {
       list,
       tools,
       download,
-      add,
       unsupported: msg(),
       versionsError: msg(),
       others: msg(),
@@ -356,7 +359,7 @@ export class ModelPanel {
         { class: 'body' },
         list,
         tools,
-        h('div', { class: 'buttons' }, download, add),
+        download,
         el.unsupported,
         el.versionsError,
         el.others,
@@ -371,11 +374,9 @@ export class ModelPanel {
     const cb = h('input', { type: 'checkbox' });
     cb.addEventListener('change', () => this.toggle(id, cb.checked));
     const name = h('span', { class: 'name' });
-    const badge = h('span', { class: 'badge' });
-    const fill = h('div', {});
-    const bar = h('div', { class: 'bar', hidden: true }, fill);
-    const li = h('li', {}, h('label', {}, cb, name, badge), bar);
-    const row = { li, cb, name, badge, bar, fill };
+    const state = h('span', { class: 'state' });
+    const li = h('li', {}, h('label', {}, cb, name, state));
+    const row = { li, cb, name, state };
     this.rows.set(id, row);
     return row;
   }
@@ -396,13 +397,9 @@ export class ModelPanel {
       setText(row.name, t.label);
       const on = this.checked.has(t.id);
       if (row.cb.checked !== on) row.cb.checked = on;
-      row.badge.hidden = vs.state === 'none';
-      row.badge.className = `badge ${vs.state}`;
-      row.badge.title = stateLabel(vs);
-      setText(row.badge, vs.state === 'none' ? '' : shortLabel(vs));
-      const active = vs.state === 'downloading' || vs.state === 'paused';
-      row.bar.hidden = !active;
-      row.fill.style.width = `${active ? vs.progress : 0}%`;
+      row.li.dataset.state = vs.state;
+      row.state.title = vs.state === 'none' ? '' : stateLabel(vs);
+      setText(row.state, shortLabel(vs));
     }
     // Reorder only when needed: moving nodes would drop focus.
     const want = targets.map((t) => this.rows.get(t.id)!.li);
@@ -430,19 +427,19 @@ export class ModelPanel {
     setText(el.headBadge, offline ? 'Offline' : headState ? stateLabel(headState) : 'Loading…');
 
     this.renderRows(targets, stateOf);
+    // A single-version model needs no checklist: Download queues that version.
+    el.list.hidden = isSingleVersion(versions.length, targets.length);
     el.tools.hidden = targets.length < 2;
 
-    const checked = targets.filter((t) => this.checked.has(t.id));
-    const n = planEnqueue(checked, (id) => stateOf(id ?? LATEST).state, false).order.length;
-    const count = targets.length > 1 ? ` (${n})` : '';
-    setText(el.download, `Download via LM${count}`);
-    setText(el.add, `Add to queue${count}`);
+    const checked = this.selected(targets, versions);
+    const n = planEnqueue(checked, (id) => stateOf(id ?? LATEST).state).order.length;
+    setText(el.download, n > 1 ? `Download (${n})` : 'Download');
     const unsupported = st && !st.supported;
     // Never disabled just because the version list is still loading.
     const disabled = offline || this.working || !!unsupported || n === 0;
     el.download.disabled = disabled;
-    el.add.disabled = disabled;
-    el.download.title = n === 0 && !offline ? 'Check a version that is not in the library or queue' : '';
+    const nothing = el.list.hidden ? 'This version is already in the library or queue' : 'Check a version that is not in the library or queue';
+    el.download.title = n === 0 && !offline ? nothing : 'Add to the end of the LoRA Manager queue';
 
     setMsg(el.unsupported, unsupported ? `Type not supported by LoRA Manager (${st.reason ?? st.modelType ?? ''})` : null, true);
     setMsg(

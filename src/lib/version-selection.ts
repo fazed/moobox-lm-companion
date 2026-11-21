@@ -23,20 +23,25 @@ export interface EnqueuePlan<T> {
 
 /**
  * Split the checked versions (in list order) into the ones to enqueue and the
- * ones to skip. "Download now" moves every new row to the top of the queue,
- * so those requests go out in reverse: the first listed version ends up first
- * in line. Plain "add" appends, so list order is kept.
+ * ones to skip. Requests append to the queue, so list order is kept.
  */
 export function planEnqueue<T extends { id: number | null }>(
   checked: T[],
   stateOf: (id: number | null) => LibraryState,
-  startNow: boolean,
 ): EnqueuePlan<T> {
   const order: T[] = [];
   const skipped: T[] = [];
   for (const v of checked) (isActionableState(stateOf(v.id)) ? order : skipped).push(v);
-  if (startNow) order.reverse();
   return { order, skipped };
+}
+
+/**
+ * The model has exactly one version and the list shows only that row: the
+ * panel hides the checklist and queues that version. A placeholder row while
+ * the version list loads (no versions yet) keeps the list visible.
+ */
+export function isSingleVersion(versionCount: number, rowCount: number): boolean {
+  return versionCount === 1 && rowCount === 1;
 }
 
 /** Ids of every listed version that would be queued (for "select all"). */
@@ -52,19 +57,12 @@ export interface EnqueueOutcome {
   skipped: number;
   /** Error messages of failed requests. */
   failed: string[];
-  startNow: boolean;
 }
 
 /** Panel message after a (multi-version) enqueue. */
 export function enqueueSummary(r: EnqueueOutcome): { text: string; isError: boolean } {
   const parts: string[] = [];
-  if (r.added) {
-    parts.push(
-      r.startNow
-        ? `Queued ${versions(r.added)} first; ${r.added === 1 ? 'it starts' : 'they start'} when a slot is free`
-        : `Added ${versions(r.added)} to the queue`,
-    );
-  }
+  if (r.added) parts.push(`Added ${versions(r.added)} to the queue`);
   if (r.duplicates) parts.push(`${versions(r.duplicates)} already in the queue`);
   if (r.skipped) parts.push(`skipped ${r.skipped} (already in the library or queue)`);
   if (r.failed.length) parts.push(`${r.failed.length} failed: ${[...new Set(r.failed)].join('; ')}`);
