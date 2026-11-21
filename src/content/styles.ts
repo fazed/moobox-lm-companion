@@ -41,11 +41,25 @@ export const PANEL_CSS = `
 .head b { flex: 1; font-size: 13px; }
 .body { padding: 0 10px 10px; display: grid; gap: 8px; }
 .collapsed .body { display: none; }
-select, button {
+button {
   font: inherit; color: inherit; background: #25262b; border: 1px solid #373a40;
   border-radius: 6px; padding: 5px 8px;
 }
-select { width: 100%; }
+[hidden] { display: none !important; }
+.versions {
+  list-style: none; margin: 0; padding: 0; max-height: 196px; overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid #373a40; border-radius: 6px;
+}
+.versions li + li { border-top: 1px solid #373a40; }
+.versions label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; }
+.versions input { margin: 0; flex: none; accent-color: #1971c2; cursor: pointer; }
+.versions .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.versions li.current .name { font-weight: 600; }
+.versions .badge { flex: none; font-size: 10px; padding: 1px 6px; }
+.versions .bar { margin: 0 8px 6px 29px; }
+.tools { display: flex; gap: 12px; font-size: 12px; }
+button.link { background: none; border: 0; padding: 0; color: #4dabf7; cursor: pointer; }
+button.link:hover { text-decoration: underline; }
 .buttons { display: flex; gap: 6px; }
 .buttons button { flex: 1; cursor: pointer; }
 button.primary { background: #1971c2; border-color: #1971c2; color: #fff; }
@@ -74,7 +88,7 @@ button:disabled { opacity: .5; cursor: default; }
 }
 :host([data-mode="inline"]) .head { padding: 10px 16px; }
 :host([data-mode="inline"]) .body { padding: 0 16px 16px; }
-:host([data-mode="inline"]) :is(select, button) {
+:host([data-mode="inline"]) button:not(.link) {
   background: var(--mantine-color-body, #1a1b1e);
   border-color: var(--mantine-color-default-border, #373a40);
   border-radius: 4px; padding: 7px 10px;
@@ -86,6 +100,10 @@ button:disabled { opacity: .5; cursor: default; }
 :host([data-mode="inline"]) .badge:is(.none, .failed, .loading) {
   background: var(--mantine-color-default-border, #373a40);
 }
+:host([data-mode="inline"]) .versions,
+:host([data-mode="inline"]) .versions li + li { border-color: var(--mantine-color-default-border, #373a40); }
+:host([data-mode="inline"]) .versions { border-radius: 4px; background: var(--mantine-color-body, #1a1b1e); }
+:host([data-mode="inline"]) button.link { color: var(--mantine-color-anchor, #4dabf7); }
 :host([data-mode="inline"]) .msg { color: var(--mantine-color-dimmed, #9aa0a6); }
 :host([data-mode="inline"]) .msg.err { color: var(--mantine-color-error, #ff8787); }
 `;

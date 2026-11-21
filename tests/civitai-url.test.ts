@@ -57,6 +57,13 @@ describe('versionState', () => {
   it('falls back to unknown-version queue rows', () => {
     const s = { ...base, queue: { 0: { status: 'queued', progress: 0, downloadId: 'a' } } };
     expect(versionState(s, 10).state).toBe('queued');
+    expect(versionState(s, null).state).toBe('queued');
+  });
+
+  it('ignores unknown-version queue rows with exact', () => {
+    const s = { ...base, queue: { 0: { status: 'queued', progress: 0, downloadId: 'a' } } };
+    expect(versionState(s, 10, { exact: true }).state).toBe('none');
+    expect(versionState(s, null, { exact: true }).state).toBe('queued');
   });
 
   it('reports library and history state', () => {

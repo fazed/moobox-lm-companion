@@ -6,9 +6,14 @@ export interface VersionState {
   progress: number;
 }
 
-/** Combined queue/library state of one version (pure, unit tested). */
-export function versionState(status: ModelStatus, versionId: number | null): VersionState {
-  const row = (versionId !== null ? status.queue[versionId] : undefined) ?? status.queue[0];
+/**
+ * Combined queue/library state of one version (pure, unit tested). A queue
+ * row of an unknown version (key 0) counts for every version unless `exact`
+ * (the panel's version list, where it would mark every row as queued).
+ */
+export function versionState(status: ModelStatus, versionId: number | null, opts: { exact?: boolean } = {}): VersionState {
+  const own = versionId !== null ? status.queue[versionId] : undefined;
+  const row = own ?? (opts.exact && versionId !== null ? undefined : status.queue[0]);
   if (row) {
     const s = row.status === 'waiting' ? 'downloading' : row.status;
     const state: LibraryState = s === 'downloading' || s === 'paused' ? s : 'queued';
