@@ -6,6 +6,7 @@
 import type {
   DownloadProgress,
   HistoryItem,
+  LibraryListItem,
   ModelExistResult,
   ModelVersionsStatus,
   QueueItem,
@@ -24,18 +25,32 @@ type Params = Record<string, string | number | boolean | null | undefined>;
 export class LmApiError extends Error {
   readonly kind: ErrorKind;
   readonly endpoint?: string;
+  /** From a 429 body's `retryAfter` (seconds): wait this long before asking again. */
+  readonly retryAfterMs?: number;
 
   constructor(
     message: string,
     readonly status: number,
-    opts: { kind?: ErrorKind; endpoint?: string } = {},
+    opts: { kind?: ErrorKind; endpoint?: string; retryAfterMs?: number } = {},
   ) {
     super(message);
     this.name = 'LmApiError';
     this.kind = opts.kind ?? kindForStatus(status);
     this.endpoint = opts.endpoint;
+    if (opts.retryAfterMs !== undefined) this.retryAfterMs = opts.retryAfterMs;
   }
 }
+
+/** `retryAfter` (seconds, number) of an error body, in ms; undefined when absent or invalid. */
+export function retryAfterMsOf(body: unknown): number | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const raw = (body as { retryAfter?: unknown; retry_after?: unknown }).retryAfter ?? (body as { retry_after?: unknown }).retry_after;
+  const secs = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  return Number.isFinite(secs) && secs > 0 ? Math.round(secs * 1000) : undefined;
+}
+
+/** Result of probing `<backend>/lm-ui/`: served, definitely missing, or unknown (no answer). */
+export type ModernUiProbe = 'available' | 'missing' | 'unknown';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -98,7 +113,10 @@ export class LmApi {
         (body && typeof body === 'object' && 'error' in body && String((body as { error: unknown }).error)) ||
         text.slice(0, 200) ||
         res.statusText;
-      throw new LmApiError(`HTTP ${res.status}: ${msg}`, res.status, { endpoint: path });
+      throw new LmApiError(`HTTP ${res.status}: ${msg}`, res.status, {
+        endpoint: path,
+        retryAfterMs: res.status === 429 ? retryAfterMsOf(body) : undefined,
+      });
     }
     if (body === undefined || body === null || typeof body !== 'object') {
       throw new LmApiError(`Unexpected response from ${path} (not a JSON object)`, res.status, {
@@ -116,18 +134,62 @@ export class LmApi {
   }
 
   /**
-   * Remote version list (from Civitai via backend) with library flags. The
-   * backend asks Civitai on every call (~0.7 s, much longer when Civitai is
-   * slow or rate limited), so callers cache it.
+   * Does the backend serve the modern web UI at /lm-ui/? Read-only GET of
+   * the SPA's index (about 2 KB of HTML). 200 + HTML = available; 404 (older
+   * backend) or 503 (UI not built) = missing; no answer = unknown.
    */
-  modelVersionsStatus(modelId: number, timeoutMs = 12_000): Promise<ModelVersionsStatus & { success: boolean }> {
-    return this.get('/api/lm/model-versions-status', { modelId }, { timeoutMs });
+  async probeModernUi(timeoutMs = 4000): Promise<ModernUiProbe> {
+    let res: Response;
+    try {
+      res = await fetch(this.url('/lm-ui/'), {
+        method: 'GET',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch {
+      return 'unknown';
+    }
+    // Do not keep the body around; only status and type matter.
+    void res.body?.cancel().catch(() => undefined);
+    if (res.ok) return /text\/html/i.test(res.headers.get('content-type') ?? '') ? 'available' : 'missing';
+    if (res.status === 404 || res.status === 405 || res.status === 503) return 'missing';
+    return 'unknown';
   }
 
   /**
-   * Library lookup for many models. `downloadedVersionIds` (download history
-   * of models without local files) needs backend branch
-   * fix/check-models-exist-downloaded-versions; older backends answer [].
+   * Remote version list (from Civitai via backend) with library flags. The
+   * fork caches it on the backend (`cached`/`stale`/`source` in the answer);
+   * older backends ask Civitai on every call. `refresh` bypasses the backend
+   * cache: only for an explicit user refresh. A 429 carries `retryAfter`.
+   */
+  modelVersionsStatus(
+    modelId: number,
+    opts: { timeoutMs?: number; refresh?: boolean } = {},
+  ): Promise<ModelVersionsStatus & { success: boolean }> {
+    return this.get(
+      '/api/lm/model-versions-status',
+      { modelId, refresh: opts.refresh ? 1 : undefined },
+      { timeoutMs: opts.timeoutMs ?? 12_000 },
+    );
+  }
+
+  /**
+   * Local files of a Civitai model in one library (read-only list endpoint
+   * with the "view local versions" filter). Items carry `file_path`.
+   */
+  libraryFilesOfModel(
+    prefix: 'loras' | 'checkpoints' | 'embeddings',
+    modelId: number,
+  ): Promise<{ items?: LibraryListItem[]; total?: number }> {
+    return this.get(`/api/lm/${prefix}/list`, { civitai_model_id: modelId, page_size: 50, page: 1 });
+  }
+
+  /**
+   * Library lookup for many models. `downloadedVersionIds` is the download
+   * history of models without local files (always [] for models that have
+   * local files, and on older backends).
    */
   checkModelsExist(modelIds: number[]): Promise<{ success: boolean; results: ModelExistResult[] }> {
     return this.get('/api/lm/check-models-exist', { modelIds: modelIds.join(',') });
@@ -136,8 +198,9 @@ export class LmApi {
   // --- queue ----------------------------------------------------------------
 
   /**
-   * Queue, stats and (fork branch feat/queue-worker) the worker capability:
-   * `queue_worker: true` plus `worker` state. Older backends omit both.
+   * Queue, stats and (fork with the server-side queue worker) the worker
+   * capability: `queue_worker: true` plus `worker` state. Older backends
+   * omit both; `worker` alone can be missing when describing it failed.
    */
   getQueue(): Promise<{
     success: boolean;
@@ -170,7 +233,15 @@ export class LmApi {
     modelName?: string;
     versionName?: string;
     thumbnailUrl?: string;
-  }): Promise<{ success: boolean; queued: boolean; duplicate: boolean; item: QueueItem | Record<string, never> }> {
+  }): Promise<{
+    success: boolean;
+    queued: boolean;
+    duplicate: boolean;
+    /** 'already_queued' for a duplicate (fork), else null/absent. */
+    reason?: string | null;
+    /** The new row, the existing row (duplicate) or {} (id already in history). */
+    item: QueueItem | Record<string, never>;
+  }> {
     return this.get(
       '/api/lm/downloads/queue/add',
       {

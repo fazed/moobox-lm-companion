@@ -16,10 +16,11 @@ import { classifyError } from '@/lib/error-kind';
 import {
   describeFailure,
   errorMessage,
-  NO_QUEUE_WORKER_TEXT,
+  queueStatsLine,
   settle,
   stateFromPoll,
   statusIndicator,
+  workerNotices,
   type ConnectionState,
 } from '@/lib/popup-state';
 import { getSettings, onSettingsChanged, updateSettings, type Settings } from '@/lib/settings';
@@ -109,7 +110,10 @@ async function run(fn: () => Promise<unknown>): Promise<void> {
 }
 
 function btn(label: string, title: string, onClick: () => void, cls = 'icon'): HTMLButtonElement {
-  return h('button', { class: cls, title, onclick: () => onClick() }, label);
+  // Icon-only buttons (⏸ ✕ 🗑 …) get their title as accessible name; text
+  // buttons keep their visible label as name and the title as description.
+  const name = cls === 'icon' ? { 'aria-label': title } : {};
+  return h('button', { class: cls, title, type: 'button', ...name, onclick: () => onClick() }, label);
 }
 
 function activeRow(item: QueueSnapshot['queue'][number]): Node {
@@ -268,24 +272,14 @@ function queueView(snap: QueueSnapshot): Node[] {
             paused ? '▶ Resume queue' : '⏸ Pause queue',
           )
         : null,
-      h('span', { class: 'stats' }, `${s.downloading} active · ${s.queued} waiting · ${s.completed} done · ${s.failed} failed`),
+      h('span', { class: 'stats' }, queueStatsLine(snap)),
     ),
   );
-  if (!worker) {
-    out.push(
-      h(
-        'div',
-        { class: 'banner err' },
-        NO_QUEUE_WORKER_TEXT,
-      ),
-    );
-  } else if (worker.rate_limited_until && worker.rate_limited_until * 1000 > Date.now()) {
-    const secs = Math.ceil(worker.rate_limited_until - Date.now() / 1000);
-    out.push(h('div', { class: 'banner warn' }, `Civitai rate limit: LoRA Manager resumes the queue in ~${secs}s.`));
-  }
-
   const active = snap.queue.filter((q) => q.status !== 'queued');
   const waiting = snap.queue.filter((q) => q.status === 'queued');
+  for (const notice of workerNotices(worker, waiting.length)) {
+    out.push(h('div', { class: `banner ${notice.tone}`, role: 'status' }, notice.text));
+  }
   const t = ACTION_TIMEOUT_MS;
 
   out.push(

@@ -13,11 +13,12 @@
 import { needsRuntimePermission } from './address';
 import { classifyError, type ErrorInfo, type ErrorKind } from './error-kind';
 import type { HealthResult, QueueSnapshot } from './messages';
+import type { QueueWorkerState } from './types';
 
 export { describeMessagingError, errorMessage } from './error-kind';
 
 /** Wording of the "backend has no queue worker" banner and related hints. */
-export const FORK_BUILD_HINT = 'Use the fork build (branch feat/queue-worker).';
+export const FORK_BUILD_HINT = 'Use the LoRA Manager fork with the server-side download queue (queue worker).';
 export const NO_QUEUE_WORKER_TEXT = `This backend has no queue worker; waiting downloads will not start. ${FORK_BUILD_HINT}`;
 
 /** Outcome of one awaited step: its value or the classified error. */
@@ -65,7 +66,7 @@ export function stateFromPoll(
 }
 
 /** Kinds where the backend did answer (with an error or an odd body). */
-const ANSWERED: ReadonlySet<ErrorKind> = new Set(['server-error', 'not-supported', 'bad-response']);
+const ANSWERED: ReadonlySet<ErrorKind> = new Set(['server-error', 'not-supported', 'bad-response', 'rate-limited']);
 
 export type DotClass = '' | 'ok' | 'warn' | 'err';
 
@@ -86,6 +87,8 @@ export function statusIndicator(state: ConnectionState): { cls: DotClass; label:
           return { cls: 'err', label: 'Extension service not responding' };
         case 'forbidden':
           return { cls: 'err', label: 'Rejected by ComfyUI (HTTP 403)' };
+        case 'rate-limited':
+          return { cls: 'warn', label: 'Connected, but Civitai is rate limiting LoRA Manager' };
         case 'server-error':
           return { cls: 'warn', label: `Connected, but LoRA Manager reported an error${httpSuffix(failure)}` };
         case 'not-supported':
@@ -176,6 +179,14 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
         detail: 'HTTP 403 from ComfyUI.',
         hint: `Start ComfyUI with --enable-cors-header (see README, Troubleshooting).${permissionHint(backendUrl)}`,
       };
+    case 'rate-limited':
+      return {
+        tone: 'warn',
+        heading: 'Civitai is rate limiting LoRA Manager (HTTP 429)',
+        summary,
+        detail: backendMessage(msg),
+        hint: 'Wait a minute, then press Retry. The queue continues on its own once the limit is over.',
+      };
     case 'server-error':
       return {
         tone,
@@ -216,6 +227,61 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
   }
 }
 
+export interface WorkerNotice {
+  tone: 'info' | 'warn' | 'err';
+  text: string;
+}
+
+/**
+ * Seconds until the worker's rate-limit cooldown ends, or 0. Prefers the
+ * relative `retry_after` (no clock skew between browser and backend) and
+ * falls back to the absolute `rate_limited_until` (backend epoch seconds).
+ */
+export function rateLimitSeconds(worker: QueueWorkerState, nowMs = Date.now()): number {
+  if (worker.rate_limited === false && !worker.rate_limited_until) return 0;
+  if (typeof worker.retry_after === 'number' && worker.retry_after > 0) return Math.ceil(worker.retry_after);
+  if (typeof worker.rate_limited_until === 'number') {
+    return Math.max(0, Math.ceil(worker.rate_limited_until - nowMs / 1000));
+  }
+  return 0;
+}
+
+/** Banners for the backend queue worker's state (paused, rate limited, not running). */
+export function workerNotices(worker: QueueWorkerState | null, waiting: number, nowMs = Date.now()): WorkerNotice[] {
+  if (!worker) return [{ tone: 'err', text: NO_QUEUE_WORKER_TEXT }];
+  const out: WorkerNotice[] = [];
+  if (!worker.loop_running) {
+    out.push({
+      tone: 'err',
+      text: "LoRA Manager's queue worker is not running, so waiting downloads will not start. Restart ComfyUI; check its console for errors.",
+    });
+  }
+  if (worker.paused) {
+    out.push({
+      tone: 'info',
+      text: waiting
+        ? `Queue paused: ${waiting} waiting download${waiting === 1 ? '' : 's'} will not start until you resume. Running downloads continue.`
+        : 'Queue paused: new downloads will not start until you resume.',
+    });
+  }
+  const secs = rateLimitSeconds(worker, nowMs);
+  if (secs > 0) {
+    const reason = worker.rate_limit_error ? ` (${worker.rate_limit_error})` : '';
+    out.push({ tone: 'warn', text: `Civitai rate limit${reason}: LoRA Manager starts the next download in about ${secs} s.` });
+  }
+  return out;
+}
+
+/** Stats line above the queue; shows the worker's concurrency limit when known. */
+export function queueStatsLine(snap: Pick<QueueSnapshot, 'queue' | 'stats' | 'worker'>): string {
+  const s = snap.stats;
+  // Rows in 'waiting' are not counted by the backend's stats: count from the rows.
+  const active = snap.queue.filter((q) => q.status !== 'queued').length;
+  const waiting = snap.queue.filter((q) => q.status === 'queued').length;
+  const limit = snap.worker?.max_concurrent ? ` of ${snap.worker.max_concurrent}` : '';
+  return `${active}${limit} active · ${waiting} waiting · ${s.completed} done · ${s.failed} failed`;
+}
+
 /**
  * Status line on the options page for one health check. "Not connected"
  * only for a real connection failure; "Connected to …, but …" when the
@@ -236,6 +302,8 @@ export function connectionStatusLine(health: Settled<HealthResult>, where: strin
         cls: 'err',
         text: `Connected to ${url}, but ComfyUI rejected the request (origin check, HTTP 403). Start ComfyUI with --enable-cors-header.`,
       };
+    case 'rate-limited':
+      return { cls: 'warn', text: `Connected to ${url}, but Civitai is rate limiting LoRA Manager (HTTP 429). Try again in a minute.` };
     case 'server-error': {
       const detail = backendMessage(msg);
       return {

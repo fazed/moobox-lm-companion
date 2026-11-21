@@ -13,6 +13,11 @@ export interface CacheEntry<T> {
   value?: T;
   /** Error of the last refresh, if it failed. */
   error?: string;
+  /**
+   * The failure asked for a longer pause than errorRetryMs (e.g. a 429 with
+   * `retryAfter`): do not refresh again before this many ms.
+   */
+  retryMs?: number;
 }
 
 export interface CacheStore<T> {
@@ -59,7 +64,7 @@ export class SwrCache<T> {
 
   private isFresh(e: CacheEntry<T>): boolean {
     const age = this.now() - e.at;
-    return e.error !== undefined ? age < this.opts.errorRetryMs : age < this.opts.freshMs;
+    return e.error !== undefined ? age < Math.max(this.opts.errorRetryMs, e.retryMs ?? 0) : age < this.opts.freshMs;
   }
 
   /** Fetch now (joining a running fetch for the same key). Never rejects. */
@@ -73,6 +78,8 @@ export class SwrCache<T> {
       } catch (err) {
         const prev = this.mem.get(key);
         next = { at: this.now(), value: prev?.value, error: err instanceof Error ? err.message : String(err) };
+        const retryMs = (err as { retryAfterMs?: unknown } | null)?.retryAfterMs;
+        if (typeof retryMs === 'number' && retryMs > 0) next.retryMs = retryMs;
       }
       this.mem.set(key, next);
       await this.opts.store?.save(key, next).catch(() => undefined);

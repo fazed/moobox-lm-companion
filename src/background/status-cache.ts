@@ -2,8 +2,9 @@
  * Library/queue status for model pages and model cards, with small TTL
  * caches so scrolling a feed does not hammer the backend.
  *
- * The remote version list is the slow part: the backend asks Civitai on every
- * call. It is cached stale-while-revalidate in browser.storage.session (so a
+ * The remote version list is the slow part: the backend asks Civitai (the
+ * fork caches it, but a cold or refreshed entry still waits for Civitai). It
+ * is cached stale-while-revalidate in browser.storage.session (so a
  * service-worker restart does not empty it), fetched once per model at a time,
  * and never blocks the fast library/queue part of a model status.
  */
@@ -45,9 +46,13 @@ const sessionStore: CacheStore<ModelVersionsStatus> | undefined = (() => {
   };
 })();
 
-/** Timeouts, 429 and 5xx are worth another try; 404 & co. are not. */
-const transient = (err: unknown) =>
-  !(err instanceof LmApiError) || err.status === 0 || err.status === 429 || err.status >= 500;
+/**
+ * Timeouts and 5xx are worth another try; 404 & co. are not. Neither is a
+ * 429: Civitai rate-limits the backend, so an immediate retry only extends
+ * the cooldown; the cache waits for the answer's `retryAfter` instead.
+ */
+export const transient = (err: unknown) =>
+  !(err instanceof LmApiError) || err.status === 0 || err.status >= 500;
 
 const remoteCache = new SwrCache<ModelVersionsStatus>({
   fetch: (modelId) =>
@@ -124,6 +129,11 @@ async function localStatus(modelIds: number[]): Promise<Map<number, ModelExistRe
     }
   }
   return out;
+}
+
+/** Library lookup of one model (cached like the card/panel lookups). */
+export async function libraryInfo(modelId: number): Promise<ModelExistResult | undefined> {
+  return (await localStatus([modelId])).get(modelId);
 }
 
 function queueRowsFor(queue: QueueItem[], modelId: number): QueueItem[] {

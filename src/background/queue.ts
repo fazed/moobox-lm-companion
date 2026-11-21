@@ -1,6 +1,6 @@
 /**
  * Download queue client. The queue and its worker live in the LoRA Manager
- * backend (fork branch feat/queue-worker): the backend starts waiting rows on
+ * backend (fork with the server-side queue worker): the backend starts waiting rows on
  * its own, respects the concurrency setting and Civitai rate limits, and moves
  * rows to history. This module only reads the queue (badge, popup snapshot,
  * card status) and forwards user actions as plain API calls.
@@ -54,21 +54,38 @@ export async function refresh(): Promise<{ queue: QueueItem[]; stats: QueueStats
   return { queue: lastQueue, stats: res.stats, worker: workerState(res) };
 }
 
-/** Worker state from a queue response; null when the backend lacks the worker. */
-function workerState(res: { queue_worker?: boolean; worker?: QueueWorkerState }): QueueWorkerState | null {
+const WORKER_DEFAULTS: QueueWorkerState = {
+  loop_running: true,
+  paused: false,
+  max_concurrent: 0,
+  active: 0,
+  rate_limited: false,
+  rate_limited_until: null,
+  retry_after: 0,
+  rate_limit_error: null,
+};
+
+/**
+ * Worker state from a queue response; null when the backend lacks the
+ * worker. Missing or mistyped fields fall back to neutral defaults, extra
+ * fields are dropped.
+ */
+export function workerState(res: { queue_worker?: boolean; worker?: unknown }): QueueWorkerState | null {
   if (res.queue_worker !== true) return null;
-  return (
-    res.worker ?? {
-      loop_running: true,
-      paused: false,
-      max_concurrent: 0,
-      active: 0,
-      rate_limited: false,
-      rate_limited_until: null,
-      retry_after: 0,
-      rate_limit_error: null,
-    }
-  );
+  const raw = res.worker && typeof res.worker === 'object' ? (res.worker as Record<string, unknown>) : {};
+  const bool = (k: keyof QueueWorkerState) => (typeof raw[k] === 'boolean' ? (raw[k] as boolean) : (WORKER_DEFAULTS[k] as boolean));
+  const num = (k: keyof QueueWorkerState) =>
+    typeof raw[k] === 'number' && Number.isFinite(raw[k]) ? (raw[k] as number) : (WORKER_DEFAULTS[k] as number);
+  return {
+    loop_running: bool('loop_running'),
+    paused: bool('paused'),
+    max_concurrent: num('max_concurrent'),
+    active: num('active'),
+    rate_limited: bool('rate_limited'),
+    rate_limited_until: typeof raw.rate_limited_until === 'number' ? raw.rate_limited_until : null,
+    retry_after: num('retry_after'),
+    rate_limit_error: typeof raw.rate_limit_error === 'string' ? raw.rate_limit_error : null,
+  };
 }
 
 async function setBadge(queue: QueueItem[] | null): Promise<void> {

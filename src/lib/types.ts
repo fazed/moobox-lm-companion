@@ -23,6 +23,12 @@ export interface QueueItem {
   added_at: number;
   started_at: number | null;
   completed_at: number | null;
+  /**
+   * Destination chosen in the modern UI's download dialog (JSON string:
+   * model_root, relative_path, use_default_paths); null = default root and
+   * path template. Absent on backends before the `destination` column.
+   */
+  destination?: string | null;
 }
 
 export interface HistoryItem {
@@ -39,6 +45,11 @@ export interface HistoryItem {
   bytes_downloaded: number;
   total_bytes: number | null;
   completed_at: number;
+  file_params?: string | null;
+  /** See QueueItem.destination. */
+  destination?: string | null;
+  /** 1 when the file already existed locally (nothing was downloaded). */
+  is_already_exists?: number;
 }
 
 export interface QueueStats {
@@ -58,6 +69,7 @@ export interface DownloadProgress {
   status?: string;
   message?: string;
   stage?: string;
+  platform?: string;
 }
 
 /** Entry of /api/lm/model-versions-status. */
@@ -76,14 +88,35 @@ export interface ModelVersionsStatus {
   supported: boolean;
   reason?: string;
   versions: RemoteVersionStatus[];
+  /**
+   * Backend version-list cache (fork): answered from its cache, past its
+   * fresh time, and where the list came from ('remote', 'cache', ...).
+   * Absent on older backends.
+   */
+  cached?: boolean;
+  stale?: boolean;
+  source?: string;
 }
 
-/** Entry of /api/lm/check-models-exist results. */
+/**
+ * Entry of /api/lm/check-models-exist results. `modelType` is the library
+ * ('lora' | 'checkpoint' | 'embedding' | 'other' | 'workflow'), null when
+ * the model has no local files.
+ */
 export interface ModelExistResult {
   modelId: number;
   modelType: string | null;
-  versions: Array<{ versionId?: number; name?: string; [key: string]: unknown }>;
+  /** Local versions: {versionId, name (version name), fileName, hasBeenDownloaded}. No file path. */
+  versions: Array<{ versionId?: number; name?: string; fileName?: string; [key: string]: unknown }>;
   downloadedVersionIds: number[];
+}
+
+/** Item of /api/lm/{loras,checkpoints,embeddings}/list (subset we use). */
+export interface LibraryListItem {
+  file_path: string;
+  file_name?: string;
+  model_name?: string;
+  civitai?: { id?: number; modelId?: number; name?: string } | null;
 }
 
 /** State of the backend queue worker (`worker` in /api/lm/downloads/queue). */

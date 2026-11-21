@@ -37,7 +37,7 @@ export function normalizeBackendAddress(input: string): NormalizeResult {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { ok: false, error: 'Only http:// and https:// are supported' };
   }
-  if (!url.hostname) return { ok: false, error: 'Host ontbreekt' };
+  if (!url.hostname) return { ok: false, error: 'Host is missing' };
   if (url.port) {
     const port = Number(url.port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {

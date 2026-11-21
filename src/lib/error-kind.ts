@@ -14,6 +14,11 @@ export const ERROR_KINDS = [
   'service-worker',
   /** HTTP 403: ComfyUI's origin check. */
   'forbidden',
+  /**
+   * HTTP 429: Civitai rate-limits LoRA Manager (e.g. model-versions-status
+   * answers `{error, retryAfter}` with 429). Temporary; retry later.
+   */
+  'rate-limited',
   /** HTTP 5xx (and other unexpected HTTP errors): the backend answered with an error. */
   'server-error',
   /** HTTP 404/405: the backend lacks the endpoint. */
@@ -65,6 +70,7 @@ export function kindForStatus(status: number): ErrorKind {
   if (status === 0) return 'unreachable';
   if (status === 403) return 'forbidden';
   if (status === 404 || status === 405) return 'not-supported';
+  if (status === 429) return 'rate-limited';
   if (status >= 400) return 'server-error';
   return 'bad-response';
 }
