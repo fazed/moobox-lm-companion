@@ -12,10 +12,13 @@ import { LmApiError } from '@/lib/api';
 import type { CardStatus, ModelStatus } from '@/lib/messages';
 import { SwrCache, withRetry, type CacheEntry, type CacheStore } from '@/lib/swr-cache';
 import type { LibraryState, ModelExistResult, ModelVersionsStatus, QueueItem } from '@/lib/types';
+import { withTimeout } from '@/lib/with-timeout';
 import { backend } from './backend';
-import { getCachedQueue, onQueueChange } from './queue';
+import { getCachedQueue, onQueueChange, setVersionLookup } from './queue';
 
 const REMOTE_TTL_MS = 5 * 60_000; // Civitai version list (proxied by backend)
+/** How long a queue request without thumbnail waits for an uncached version list. */
+const VERSION_FILL_WAIT_MS = 6_000;
 const REMOTE_ERROR_RETRY_MS = 30_000;
 const LOCAL_TTL_MS = 60_000; // library + download-history lookups
 const QUEUE_MAX_AGE_MS = 3_000;
@@ -72,6 +75,20 @@ onQueueChange((queue, previous) => {
     if (!still.has(row.download_id) && row.model_id != null) invalidate(row.model_id);
   }
 });
+
+/**
+ * Version list of a model for filling queue requests: the cached list (even
+ * stale), else one shared fetch, given up after `waitMs` (undefined then).
+ */
+export async function versionList(modelId: number, waitMs = VERSION_FILL_WAIT_MS): Promise<ModelVersionsStatus | undefined> {
+  const cached = await remoteCache.get(modelId, false);
+  if (cached.value) return cached.value;
+  if (cached.error !== undefined && !cached.pending) return undefined;
+  const r = await withTimeout(remoteCache.get(modelId, true), waitMs, 'version list').catch(() => undefined);
+  return r?.value;
+}
+
+setVersionLookup((modelId) => versionList(modelId));
 
 /**
  * Forget the library lookup of a model. Its version list is only marked

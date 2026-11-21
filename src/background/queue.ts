@@ -7,9 +7,10 @@
  */
 import { browser } from 'wxt/browser';
 import { LmApiError, type LmApi } from '@/lib/api';
-import type { QueueAction, QueueSnapshot } from '@/lib/messages';
+import { fillMeta, mapSettledLimit, needsMeta, toBatchResults, type BatchItemResult } from '@/lib/enqueue-batch';
+import type { EnqueueItem, QueueAction, QueueSnapshot } from '@/lib/messages';
 import { stillThumbnailUrl } from '@/lib/thumbnail';
-import type { QueueItem, QueueStats, QueueWorkerState } from '@/lib/types';
+import type { ModelVersionsStatus, QueueItem, QueueStats, QueueWorkerState } from '@/lib/types';
 import { backend } from './backend';
 
 let lastQueue: QueueItem[] = [];
@@ -158,15 +159,33 @@ export async function setQueuePaused(paused: boolean): Promise<void> {
   await refresh().catch(() => undefined);
 }
 
-export async function enqueue(input: {
-  modelId: number;
-  versionId: number | null;
-  modelName?: string;
-  versionName?: string;
-  thumbnailUrl?: string;
-  startNow: boolean;
-}): Promise<{ duplicate: boolean; downloadId: string }> {
+/** Concurrent add requests of one batch (the backend resolves each via Civitai). */
+const BATCH_CONCURRENCY = 3;
+
+type VersionLookup = (modelId: number) => Promise<ModelVersionsStatus | undefined>;
+let versionLookup: VersionLookup | undefined;
+
+/**
+ * Source of a model's version list (status-cache registers its cache), used
+ * to fill a missing thumbnail and names of queue requests. A setter instead
+ * of an import: status-cache already imports this module.
+ */
+export function setVersionLookup(fn: VersionLookup | undefined): void {
+  versionLookup = fn;
+}
+
+async function withMeta(input: EnqueueItem): Promise<EnqueueItem> {
+  if (!versionLookup || !needsMeta(input)) return input;
+  const list = await versionLookup(input.modelId).catch(() => undefined);
+  return fillMeta(input, list);
+}
+
+/** Add one row (no queue refresh). */
+async function addOne(raw: EnqueueItem): Promise<{ duplicate: boolean; downloadId: string }> {
   const api = await backend();
+  // Callers without a version list (cards, a panel that has not got it yet)
+  // send no thumbnail: fill it here so the queue/history rows get one.
+  const input = await withMeta(raw);
   const res = await api.addToQueue({
     downloadId: crypto.randomUUID(),
     modelId: input.modelId,
@@ -185,6 +204,23 @@ export async function enqueue(input: {
   // "Download now" = first in line; the backend worker starts it as soon as
   // a slot is free.
   if (input.startNow) await api.moveToTop(downloadId).catch(() => undefined);
-  await refresh().catch(() => undefined);
   return { duplicate: res.duplicate, downloadId };
+}
+
+export async function enqueue(input: EnqueueItem): Promise<{ duplicate: boolean; downloadId: string }> {
+  const res = await addOne(input);
+  await refresh().catch(() => undefined);
+  return res;
+}
+
+/**
+ * Add several rows, at most BATCH_CONCURRENCY at a time, and refresh the
+ * queue once afterwards. Results are in input order; a failure only affects
+ * its own item. Rows are appended as their requests finish, so with more
+ * than one in flight the queue order may differ from the input order.
+ */
+export async function enqueueMany(items: EnqueueItem[]): Promise<BatchItemResult[]> {
+  const settled = await mapSettledLimit(items, BATCH_CONCURRENCY, (item) => addOne(item));
+  await refresh().catch(() => undefined);
+  return toBatchResults(settled);
 }

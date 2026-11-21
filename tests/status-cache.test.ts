@@ -138,6 +138,22 @@ describe('modelStatus', () => {
   });
 });
 
+describe('versionList (queue metadata fill)', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('returns the list, sharing the fetch with model-status', async () => {
+    const { cache, versionCalls } = await setup({});
+    const [list] = await Promise.all([cache.versionList(7), cache.modelStatus(7, { wait: true })]);
+    expect(list).toMatchObject({ modelId: 7, modelName: 'Model 7', versions: [{ id: 70 }] });
+    expect(versionCalls()).toHaveLength(1);
+  });
+
+  it('gives up after the wait time while the list is still loading', async () => {
+    const { cache } = await setup({ versionsGate: new Promise<void>(() => undefined) });
+    expect(await cache.versionList(8, 20)).toBeUndefined();
+  });
+});
+
 describe('cardState', () => {
   const before = { state: 'downloaded-before' as const, downloadedVersionIds: [20] };
 

@@ -4,6 +4,7 @@
  */
 import { browser } from 'wxt/browser';
 import { ClassifiedError, classifyError, describeMessagingError, errorFields, type ErrorFields } from './error-kind';
+import type { BatchItemResult } from './enqueue-batch';
 import { withTimeout } from './with-timeout';
 import type { DownloadProgress, HistoryItem, LibraryState, QueueItem, QueueStats, QueueWorkerState, RemoteVersionStatus } from './types';
 
@@ -73,15 +74,22 @@ export type Request =
    */
   | { type: 'model-status'; modelId: number; force?: boolean; wait?: boolean }
   | { type: 'cards-status'; modelIds: number[] }
-  | {
-      type: 'enqueue';
-      modelId: number;
-      versionId: number | null;
-      modelName?: string;
-      versionName?: string;
-      thumbnailUrl?: string;
-      startNow: boolean;
-    };
+  | ({ type: 'enqueue' } & EnqueueItem)
+  /**
+   * Several queue additions in one message: the background runs them with a
+   * small concurrency limit and refreshes the queue once. Failures are per
+   * item (`results[i].error`), in the order of `items`.
+   */
+  | { type: 'enqueue-many'; items: EnqueueItem[] };
+
+export interface EnqueueItem {
+  modelId: number;
+  versionId: number | null;
+  modelName?: string;
+  versionName?: string;
+  thumbnailUrl?: string;
+  startNow: boolean;
+}
 
 export interface ResponseMap {
   health: HealthResult;
@@ -94,6 +102,7 @@ export interface ResponseMap {
   'model-status': ModelStatus;
   'cards-status': Record<number, CardStatus>;
   enqueue: { ok: true; duplicate: boolean; downloadId: string };
+  'enqueue-many': { results: BatchItemResult[] };
 }
 
 /** Failure responses carry the error kind/status (see error-kind.ts). */

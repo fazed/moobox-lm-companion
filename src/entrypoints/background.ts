@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { backend } from '@/background/backend';
-import { enqueue, queueAction, refresh, setQueuePaused, snapshot } from '@/background/queue';
+import { enqueue, enqueueMany, queueAction, refresh, setQueuePaused, snapshot } from '@/background/queue';
 import { cardsStatus, invalidate, modelStatus } from '@/background/status-cache';
 import { errorFields } from '@/lib/error-kind';
 import { listen } from '@/lib/messages';
@@ -71,6 +71,17 @@ export default defineBackground({
         // Only the sender's own (browser-reported) URL counts, never the payload.
         await recordDownloadOrigin(sender.url, req.modelId, req.versionId).catch(() => undefined);
         return { ok: true, ...res };
+      },
+      async 'enqueue-many'(req, sender) {
+        const items = Array.isArray(req.items) ? req.items : [];
+        const results = await enqueueMany(items);
+        for (const [i, r] of results.entries()) {
+          if (r.error !== undefined) continue;
+          const item = items[i]!;
+          invalidate(item.modelId);
+          await recordDownloadOrigin(sender.url, item.modelId, item.versionId).catch(() => undefined);
+        }
+        return { results };
       },
     }, (sender) => void recordLastOrigin(sender.url).catch(() => undefined));
 

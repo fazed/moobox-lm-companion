@@ -44,7 +44,11 @@ function fakeBackend(opts: { worker: boolean }) {
       case '/downloads/history':
         return json({ success: true, items: [], total: 0 });
       case '/downloads/queue/add': {
+        if (params.model_id === '999') return json({ success: false, queued: false, duplicate: false, item: {} });
         const item: Row = {
+          model_name: params.model_name,
+          version_name: params.version_name,
+          thumbnail_url: params.thumbnail_url,
           download_id: params.download_id ?? 'generated',
           model_id: Number(params.model_id),
           model_version_id: params.model_version_id ? Number(params.model_version_id) : null,
@@ -133,6 +137,47 @@ describe('queue client (backend worker)', () => {
     expect(top).toHaveLength(1);
     expect(top[0]!.params.download_id).toBe(res.downloadId);
     expect(starts(calls)).toHaveLength(0);
+  });
+
+  it('enqueueMany adds every item, isolates failures and refreshes the queue once', async () => {
+    const { calls, queue, mod } = await setup();
+    const results = await mod.enqueueMany([
+      { modelId: 1, versionId: 11, thumbnailUrl: 't', modelName: 'M', versionName: 'v', startNow: false },
+      { modelId: 999, versionId: 1, thumbnailUrl: 't', modelName: 'M', versionName: 'v', startNow: false },
+      { modelId: 1, versionId: 12, thumbnailUrl: 't', modelName: 'M', versionName: 'v', startNow: false },
+    ]);
+    expect(results[0]).toMatchObject({ duplicate: false });
+    expect(results[1]!.error).toMatch(/Could not add/);
+    expect(results[2]).toMatchObject({ duplicate: false });
+    expect(queue.map((r) => r.model_version_id).sort()).toEqual([11, 12]);
+    expect(calls.filter((c) => c.path === '/downloads/queue')).toHaveLength(1);
+  });
+
+  it('fills a missing thumbnail and names from the version lookup', async () => {
+    const { queue, mod } = await setup();
+    mod.setVersionLookup(async () => ({
+      modelId: 1,
+      modelName: 'Model',
+      modelType: 'lora',
+      supported: true,
+      versions: [{ id: 11, name: 'v11', thumbnailUrl: 'https://image.civitai.com/x/y/z.jpeg', inLibrary: false, hasBeenDownloaded: false }],
+    }));
+    await mod.enqueue({ modelId: 1, versionId: 11, startNow: false });
+    expect(queue[0]).toMatchObject({
+      model_name: 'Model',
+      version_name: 'v11',
+      thumbnail_url: 'https://image.civitai.com/x/y/z.jpeg',
+    });
+  });
+
+  it('queues without metadata when the version lookup fails', async () => {
+    const { queue, mod } = await setup();
+    mod.setVersionLookup(async () => {
+      throw new Error('slow');
+    });
+    await mod.enqueue({ modelId: 1, versionId: 11, startNow: false });
+    expect(queue).toHaveLength(1);
+    expect(queue[0]!.thumbnail_url).toBeUndefined();
   });
 
   it('rejects a queue response without stats as bad-response', async () => {

@@ -114,6 +114,8 @@ function makeBadge(modelId: number, versionId: number | null): HTMLElement {
         const btn = e.currentTarget as HTMLButtonElement;
         btn.disabled = true;
         btn.textContent = '…';
+        // The card has no version list: the background fills the thumbnail
+        // and names from its cached (or freshly fetched) version list.
         send({ type: 'enqueue', modelId, versionId, startNow: false })
           .then(() => {
             statusCache.set(modelId, { at: Date.now(), status: { state: 'queued' } });

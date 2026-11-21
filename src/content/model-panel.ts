@@ -19,12 +19,21 @@ import { panelVersions, type PageModelInfo, type PanelVersion } from '@/lib/page
 import { OWN_HOST_ATTR, type InsertionPoint } from '@/lib/sidebar-anchor';
 import { send, type ModelStatus } from '@/lib/messages';
 import { STATE_LABELS, stateLabel, versionState, type VersionState } from '@/lib/state';
-import { actionableIds, enqueueSummary, isSingleVersion, planEnqueue } from '@/lib/version-selection';
+import { tallyBatch } from '@/lib/enqueue-batch';
+import {
+  actionableIds,
+  enqueueSummary,
+  isSingleVersion,
+  planEnqueue,
+  type EnqueueOutcome,
+} from '@/lib/version-selection';
 import { PANEL_CSS } from './styles';
 
 const HOST_ID = 'lm-ext-model-panel';
 const FAST_POLL_MS = 2000;
 const SLOW_POLL_MS = 20_000;
+/** Download waits this long for a pending version list (thumbnails) before queueing anyway. */
+const VERSIONS_WAIT_MS = 6_000;
 /** Row key of "the version Civitai shows" when no version id is known yet. */
 const LATEST = 0;
 
@@ -145,8 +154,15 @@ export class ModelPanel {
     this.root = this.host.attachShadow({ mode: 'open' });
     this.el = this.build();
     this.render();
+    // Polling pauses in a hidden tab: load as soon as the tab is shown, not
+    // after the next (slow) poll.
+    document.addEventListener('visibilitychange', this.onVisibility);
     void this.load();
   }
+
+  private readonly onVisibility = (): void => {
+    if (!document.hidden && !this.destroyed) void this.load();
+  };
 
   get modelId(): number {
     return this.ref.modelId;
@@ -186,6 +202,7 @@ export class ModelPanel {
 
   destroy(): void {
     this.destroyed = true;
+    document.removeEventListener('visibilitychange', this.onVisibility);
     clearTimeout(this.timer);
     this.host.remove();
   }
@@ -205,7 +222,9 @@ export class ModelPanel {
   }
 
   private async load(force = false): Promise<void> {
-    if (document.hidden && !force) return this.schedule();
+    // A hidden tab skips polls, but the first load still runs so the
+    // background starts fetching the version list (thumbnails) early.
+    if (document.hidden && !force && (this.status || this.offline)) return this.schedule();
     const seq = ++this.loadSeq;
     let pending = false;
     try {
@@ -274,42 +293,68 @@ export class ModelPanel {
     return id === LATEST ? versionState(merged, null) : versionState(merged, id, { exact: true });
   }
 
+  /**
+   * The backend version list (with thumbnails) has not arrived but is on its
+   * way: wait for it briefly, so the queue rows get thumbnails and names.
+   * Gives up after VERSIONS_WAIT_MS and queues with what the page has.
+   */
+  private async awaitVersions(): Promise<void> {
+    if (this.offline || this.status?.versions.length) return;
+    if (this.status && !this.status.versionsPending) return; // lookup failed: nothing to wait for
+    this.message = 'Loading versions…';
+    this.messageIsError = false;
+    this.render();
+    try {
+      const status = await send(
+        { type: 'model-status', modelId: this.ref.modelId, wait: true },
+        { timeoutMs: VERSIONS_WAIT_MS },
+      );
+      if (this.destroyed) return;
+      this.apply(status);
+      // Moves a "latest version" check onto the now known version.
+      this.render();
+    } catch {
+      // Timed out or failed: queue anyway (the background fills what it can).
+    }
+  }
+
   /** Append the checked versions to the end of the backend queue. */
   private async enqueue(): Promise<void> {
     if (this.working) return;
+    this.working = true;
+    await this.awaitVersions();
+    if (this.destroyed) return;
     const versions = panelVersions(this.status, this.page);
     const checked = this.selected(this.targets(versions), versions);
     const plan = planEnqueue(checked, (id) => this.stateOf(id ?? LATEST, versions).state);
-    const outcome = { added: 0, duplicates: 0, skipped: plan.skipped.length, failed: [] as string[] };
     if (!plan.order.length) {
-      ({ text: this.message, isError: this.messageIsError } = enqueueSummary(outcome));
+      this.working = false;
+      ({ text: this.message, isError: this.messageIsError } = enqueueSummary(tallyBatch([], plan.skipped.length)));
       this.render();
       return;
     }
-    this.working = true;
     this.messageIsError = false;
+    const n = plan.order.length;
+    this.message = n > 1 ? `Adding ${n} versions to the queue…` : 'Adding to queue…';
+    this.render();
     const modelName = this.status?.modelName || this.page?.modelName || undefined;
-    for (const [i, t] of plan.order.entries()) {
-      if (this.destroyed) return;
-      const progress = plan.order.length > 1 ? ` (${i + 1}/${plan.order.length})` : '';
-      this.message = `Adding to queue${progress}…`;
-      this.render();
-      try {
-        const res = await send({
-          type: 'enqueue',
-          modelId: this.ref.modelId,
-          versionId: t.id === LATEST ? null : t.id,
-          modelName,
-          versionName: t.name || undefined,
-          thumbnailUrl: t.thumbnailUrl ?? undefined,
-          startNow: false,
-        });
-        if (res.duplicate) outcome.duplicates++;
-        else outcome.added++;
-      } catch (err) {
-        outcome.failed.push((err as Error).message);
-      }
+    const items = plan.order.map((t) => ({
+      modelId: this.ref.modelId,
+      versionId: t.id === LATEST ? null : t.id,
+      modelName,
+      versionName: t.name || undefined,
+      thumbnailUrl: t.thumbnailUrl ?? undefined,
+      startNow: false,
+    }));
+    let outcome: EnqueueOutcome;
+    try {
+      const { results } = await send({ type: 'enqueue-many', items });
+      outcome = tallyBatch(results, plan.skipped.length);
+    } catch (err) {
+      // The whole request failed (background unreachable): every item failed.
+      outcome = tallyBatch(items.map(() => ({ error: (err as Error).message })), plan.skipped.length);
     }
+    if (this.destroyed) return;
     this.working = false;
     ({ text: this.message, isError: this.messageIsError } = enqueueSummary(outcome));
     await this.load(true);
