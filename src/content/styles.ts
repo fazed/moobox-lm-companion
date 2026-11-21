@@ -205,11 +205,14 @@ button.primary::before {
   content: ''; flex: none; width: 20px; height: 20px; background: currentColor;
   -webkit-mask: ${ICON_DOWNLOAD} center / contain no-repeat; mask: ${ICON_DOWNLOAD} center / contain no-repeat;
 }
-/* Mantine's disabled button. */
+/* Disabled: a muted version of the same light button, so it keeps its shape
+   (same size and radius, 1px blue border at lower alpha, faint blue fill) with
+   dimmed but readable text and icon. Mantine's own disabled colours equal the
+   card surface in dark mode and left only floating text. */
 button.primary:disabled {
-  cursor: not-allowed; border-color: transparent;
-  background: light-dark(var(--mantine-color-gray-1, #f1f3f5), var(--mantine-color-dark-6, #25262b));
-  color: light-dark(var(--mantine-color-gray-5, #adb5bd), var(--mantine-color-dark-3, #5c5f66));
+  cursor: not-allowed;
+  color: var(--lm-dimmed);
+  background: rgba(34,139,230,.07); border-color: rgba(34,139,230,.2);
 }
 :is(button, input):focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled, #1971c2); outline-offset: 2px;

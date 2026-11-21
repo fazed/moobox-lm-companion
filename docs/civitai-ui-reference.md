@@ -98,7 +98,8 @@ in **both** themes: `rgba(34,139,230,.15)` and `1px solid rgba(34,139,230,.3)`.
 Because the inline background wins, there is **no hover change**; pressing
 moves it down 1px (`.mantine-active:active { transform: translateY(1px) }`).
 Icon: tabler `download`, 20px, stroke 2, gap 8px. Disabled (Mantine):
-background dark-6 / gray-1, text dark-3 / gray-5, transparent border.
+background dark-6 / gray-1, text dark-3 / gray-5, transparent border (the
+panel deviates from this, see below).
 
 **Action-icon buttons** (like / notify / share / collection): Civitai
 `filledGray`, 36px high, radius 4px, background `--mantine-color-gray-filled`
@@ -165,8 +166,12 @@ panel follows Civitai's theme and still renders sensibly where a variable is
 missing.
 
 Known deviations: the pill is 20px / 11px instead of the 26px / 13px `sm`
-badge, to fit the header row; the disabled Download button uses Mantine's
-disabled colours, which in dark mode equal the card surface.
+badge, to fit the header row; the disabled Download button does **not** use
+Mantine's disabled colours (in dark mode those equal the card surface, so only
+grey text and icon were left floating in the footer). It is a muted version of
+the light button instead: same size and 4px radius, `1px solid
+rgba(34,139,230,.2)` border, `rgba(34,139,230,.07)` fill, text and icon in
+`--mantine-color-dimmed`, `cursor: not-allowed`, no press offset.
 
 ## Inspecting Civitai for future UI work
 
