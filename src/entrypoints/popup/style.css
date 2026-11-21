@@ -130,3 +130,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pill.failed { background: color-mix(in srgb, var(--err) 25%, transparent); }
 .pill.canceled { background: color-mix(in srgb, var(--warn) 25%, transparent); }
 a { color: var(--accent); }
+/* Links into LoRA Manager look like the small buttons next to them. */
+a.lm-link {
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.lm-link:hover { border-color: var(--accent); }
+a.lm-link:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+header h1 { min-width: 0; }
+header h1 .addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

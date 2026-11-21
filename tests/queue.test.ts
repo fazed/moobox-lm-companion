@@ -1,7 +1,7 @@
 /**
  * Queue client against an in-memory fake of the LoRA Manager endpoints it
  * uses. Response shapes follow the real handlers in comfyui-lora-manager
- * (py/routes/handlers/model_handlers.py, branch feat/queue-worker).
+ * (py/routes/handlers/model_handlers.py, fork with the queue worker).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';

@@ -44,7 +44,20 @@
           browser closed. Download folders, filename and folder templates, parallel queue downloads and organizing are
           configured in LoRA Manager itself.
         </p>
+        <label for="lmInterface">LoRA Manager interface</label>
+        <select id="lmInterface" aria-describedby="lm-interface-hint lm-interface-status">
+          <option value="auto">Automatic (modern if available, else classic)</option>
+          <option value="modern">Modern (/lm-ui/)</option>
+          <option value="classic">Classic (/loras)</option>
+        </select>
+        <p class="hint" id="lm-interface-hint">
+          Which LoRA Manager web interface the links in the popup, on this page and in the Civitai panel open. The
+          modern interface needs a LoRA Manager that serves /lm-ui/; without it the links fall back to the classic pages.
+        </p>
+        <p class="hint" id="lm-interface-status" role="status">Checking which interfaces LoRA Manager offers…</p>
         <div class="row">
+          <button type="button" id="open-lm-library">Open library</button>
+          <button type="button" id="open-lm-downloads" hidden>Downloads page</button>
           <button type="button" id="open-lm-settings">LoRA Manager settings</button>
           <button type="button" id="open-lm-organize">Auto organize</button>
         </div>

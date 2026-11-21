@@ -131,6 +131,9 @@ button.link {
   background: none; border: 0; border-radius: var(--lm-radius); padding: 2px 6px;
 }
 button.link:hover { text-decoration: underline; }
+/* "Open in LoRA Manager": a quiet text link under the Download button. */
+.foot button.open-lm { justify-self: center; font-size: var(--mantine-font-size-xs, 12px); }
+.foot button.open-lm[aria-busy="true"] { cursor: progress; color: var(--lm-dimmed); }
 
 /* Version list: full-width rows with dividers, like the "Details" card rows
    (10px 16px, 1px divider). */

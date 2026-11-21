@@ -124,6 +124,7 @@ export class ModelPanel {
   private message = '';
   private messageIsError = false;
   private working = false;
+  private opening = false;
   private timer: number | undefined;
   private destroyed = false;
   private loadSeq = 0;
@@ -135,6 +136,7 @@ export class ModelPanel {
     list: HTMLUListElement;
     tools: HTMLDivElement;
     download: HTMLButtonElement;
+    openLm: HTMLButtonElement;
     unsupported: HTMLDivElement;
     versionsError: HTMLDivElement;
     others: HTMLDivElement;
@@ -360,6 +362,34 @@ export class ModelPanel {
     await this.load(true);
   }
 
+  /**
+   * Open this model in LoRA Manager (new tab, opened by the background).
+   * The background finds the local file for the modern UI's detail drawer;
+   * the version shown on the page is preferred when it is in the library.
+   */
+  private async openInLm(): Promise<void> {
+    if (this.opening) return;
+    this.opening = true;
+    this.el.openLm.setAttribute('aria-busy', 'true');
+    const lib = this.status?.libraryVersionIds ?? [];
+    const versionId = this.current !== null && lib.includes(this.current) ? this.current : (lib[0] ?? null);
+    try {
+      await send({
+        type: 'open-in-lm',
+        modelId: this.ref.modelId,
+        versionId,
+        modelName: this.status?.modelName || this.page?.modelName || '',
+      });
+    } catch (err) {
+      this.message = `Could not open LoRA Manager: ${(err as Error).message}`;
+      this.messageIsError = true;
+    } finally {
+      this.opening = false;
+      this.el.openLm.removeAttribute('aria-busy');
+      this.render();
+    }
+  }
+
   private toggle(id: number, on: boolean): void {
     this.touched = true;
     if (on) this.checked.add(id);
@@ -396,6 +426,17 @@ export class ModelPanel {
       h('button', { class: 'link', type: 'button', onclick: () => this.clearSelection() }, 'Clear'),
     );
     const download = h('button', { class: 'primary', type: 'button', onclick: () => void this.enqueue() });
+    const openLm = h(
+      'button',
+      {
+        class: 'link open-lm',
+        type: 'button',
+        hidden: true,
+        title: 'Show this model in LoRA Manager (opens a new tab)',
+        onclick: () => void this.openInLm(),
+      },
+      'Open in LoRA Manager',
+    );
     const msg = () => h('div', { class: 'msg', hidden: true });
     const el = {
       panel: h('div', { class: 'panel' }),
@@ -404,10 +445,12 @@ export class ModelPanel {
       list,
       tools,
       download,
+      openLm,
       unsupported: msg(),
       versionsError: msg(),
       others: msg(),
-      message: msg(),
+      // Results of Download / Open in LoRA Manager are announced.
+      message: h('div', { class: 'msg', hidden: true, role: 'status' }),
     };
     el.panel.append(
       h(
@@ -430,7 +473,7 @@ export class ModelPanel {
         { class: 'body' },
         tools,
         list,
-        h('div', { class: 'foot' }, download, el.unsupported, el.versionsError, el.others, el.message),
+        h('div', { class: 'foot' }, download, openLm, el.unsupported, el.versionsError, el.others, el.message),
       ),
     );
     this.root.replaceChildren(h('style', {}, PANEL_CSS), el.panel);
@@ -506,6 +549,8 @@ export class ModelPanel {
     el.download.disabled = disabled;
     const nothing = el.list.hidden ? 'This version is already in the library or queue' : 'Check a version that is not in the library or queue';
     el.download.title = n === 0 && !offline ? nothing : 'Add to the end of the LoRA Manager queue';
+    // Only for models with local files: there is something to show.
+    el.openLm.hidden = offline || !st || st.libraryVersionIds.length === 0;
 
     setMsg(el.unsupported, unsupported ? `Type not supported by LoRA Manager (${st.reason ?? st.modelType ?? ''})` : null, true);
     setMsg(

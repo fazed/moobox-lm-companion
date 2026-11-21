@@ -8,7 +8,7 @@ import {
   type TabSiteStatus,
 } from '@/lib/civitai-origin';
 import { h } from '@/lib/dom';
-import { LM_AUTO_ORGANIZE_HINT, LM_SETTINGS_HINT, lmPageUrl } from '@/lib/lm-links';
+import { lmLinks, organizeHint, settingsHint, type LmInterface } from '@/lib/lm-links';
 import { formatAgo, formatBytes, statusLabel } from '@/lib/format';
 import { send, type QueueAction, type QueueSnapshot } from '@/lib/messages';
 import { loadOrigins, type OriginState } from '@/lib/origin-store';
@@ -45,6 +45,8 @@ let origins: OriginState = { entries: [], lastOrigin: null };
 let linkOrigin = AUTO_LINK_ORIGIN;
 /** Configured backend address, read from storage (known without the background). */
 let backendUrl = '';
+/** LoRA Manager UI the links open (classic until the background says otherwise). */
+let lmUi: LmInterface = 'classic';
 /** A click is in progress; DOM swaps wait until it ends. */
 let pointerDown = false;
 let renderPending = false;
@@ -201,22 +203,31 @@ function openSettings(): void {
     .catch(() => undefined);
 }
 
-function openLm(url: string): void {
-  void Promise.resolve()
-    .then(() => browser.tabs.create({ url: lmPageUrl(url) }))
-    .catch(() => undefined);
+/**
+ * Link into LoRA Manager's web UI. A real link (new tab), styled like the
+ * small buttons; `name` starts with the visible text (label in name).
+ */
+function lmLink(text: string, href: string, name: string, description: string): HTMLAnchorElement {
+  return h('a', { class: 'lm-link', href, target: '_blank', rel: 'noreferrer', 'aria-label': name, title: description }, text);
 }
 
 function renderHeader(): HTMLElement {
   const dot = statusIndicator(state);
   const url = state.backendUrl || backendUrl;
+  const links = url ? lmLinks(url, lmUi) : null;
+  const where = lmUi === 'modern' ? 'opens the modern LoRA Manager UI' : 'opens LoRA Manager';
   return h(
     'header',
     {},
     h('span', { class: `dot ${dot.cls}`, title: dot.label }),
-    h('h1', {}, 'LoRA Manager', h('div', { class: 'addr' }, url ? `${dot.label} · ${url}` : dot.label)),
-    url ? btn('LM ⚙', `LoRA Manager settings (opens LoRA Manager). ${LM_SETTINGS_HINT}`, () => openLm(url), 'small') : null,
-    url ? btn('Organize', `Auto organize (opens LoRA Manager). ${LM_AUTO_ORGANIZE_HINT}`, () => openLm(url), 'small') : null,
+    h('h1', {}, 'LoRA Manager', h('div', { class: 'addr', title: url }, url ? `${dot.label} · ${url}` : dot.label)),
+    links ? lmLink('Library', links.library, 'Library: open the LoRA library in LoRA Manager', `LoRA library (${where}).`) : null,
+    links
+      ? lmLink('LM ⚙', links.settings, 'LM settings: open the LoRA Manager settings', `LoRA Manager settings (${where}): ${settingsHint(lmUi)}`)
+      : null,
+    links
+      ? lmLink('Organize', links.organize, 'Organize: open LoRA Manager to auto organize', `Auto organize (${where}): ${organizeHint(lmUi)}`)
+      : null,
     btn('⚙', 'Extension settings', openSettings),
   );
 }
@@ -270,6 +281,15 @@ function queueView(snap: QueueSnapshot): Node[] {
               onclick: () => run(() => send({ type: 'set-queue-paused', paused: !paused }, { timeoutMs: ACTION_TIMEOUT_MS })),
             },
             paused ? '▶ Resume queue' : '⏸ Pause queue',
+          )
+        : null,
+      // The modern UI has a full downloads page (queue, history, filters).
+      lmUi === 'modern' && (state.backendUrl || backendUrl)
+        ? lmLink(
+            'Downloads page',
+            lmLinks(state.backendUrl || backendUrl, 'modern').downloads,
+            'Downloads page: open the download queue in LoRA Manager',
+            'Download queue and history in the modern LoRA Manager UI.',
           )
         : null,
       h('span', { class: 'stats' }, queueStatsLine(snap)),
@@ -374,7 +394,7 @@ function renderDynamic(): void {
   }
   renderPending = false;
   try {
-    const headerKey = JSON.stringify([statusIndicator(state), state.backendUrl, backendUrl]);
+    const headerKey = JSON.stringify([statusIndicator(state), state.backendUrl, backendUrl, lmUi]);
     if (headerKey !== lastHeaderKey) {
       lastHeaderKey = headerKey;
       headerSlot.replaceChildren(renderHeader());
@@ -388,7 +408,7 @@ function renderDynamic(): void {
       );
     }
 
-    const contentKey = JSON.stringify([state, retrying, origins, linkOrigin, backendUrl]);
+    const contentKey = JSON.stringify([state, retrying, origins, linkOrigin, backendUrl, lmUi]);
     if (contentKey !== lastContentKey) {
       lastContentKey = contentKey;
       if (state.phase === 'loading') {
@@ -430,6 +450,11 @@ async function pollOnce(): Promise<void> {
     if (stored.ok) origins = stored.value;
 
     const health = await settle(send({ type: 'health' }, { timeoutMs: HEALTH_TIMEOUT_MS }));
+    if (health.ok && health.value.ok) {
+      // Cached in the background (one small /lm-ui/ probe every few minutes).
+      const ui = await settle(send({ type: 'lm-interface' }, { timeoutMs: HEALTH_TIMEOUT_MS }));
+      if (ui.ok) lmUi = ui.value.ui;
+    }
     let next = stateFromPoll(backendUrl, health);
     if (next.phase === 'loading') {
       // Healthy: keep showing the previous queue while the snapshot loads.

@@ -8,7 +8,12 @@ trial or analytics.
 - **Manage downloads** from the popup: active downloads with progress, queue,
   history; pause/resume/cancel/remove/move to top/move to end/retry/clear, and
   *Pause queue* / *Resume queue* for the backend queue worker. Badge counter
-  on the icon. Small *LM ⚙* and *Organize* buttons open LoRA Manager's own UI.
+  on the icon. The stats line shows active downloads against the worker's
+  limit ("2 of 4 active"); banners say when the queue is paused, when Civitai
+  rate-limits LoRA Manager (with the remaining cooldown) and when the worker
+  loop is not running. Small *Library*, *LM ⚙* and *Organize* links (and
+  *Downloads page* in the queue toolbar with the modern UI) open LoRA
+  Manager's own web UI (see *LoRA Manager interface* below).
   The popup always renders: *Connecting…*, the queue, or a notice with the
   reason, the configured address, *Retry* and *Open settings*. The notice
   names the actual failure (see Troubleshooting): no connection, background
@@ -37,20 +42,28 @@ trial or analytics.
   ("loading versions…"); version lists are cached for the browser session.
   Optionally hide Civitai's own **Create** button there (setting, off by
   default; only that button, not the row of icon buttons).
+  For a model with local files the panel has an **Open in LoRA Manager** link
+  under *Download*. With the modern UI it opens the model's detail drawer
+  (`/lm-ui/<library>?open=<file_path>`; the file of the version shown on the
+  page when that version is in the library). The file path comes from the
+  read-only list endpoint `GET /api/lm/<library>/list?civitai_model_id=<id>`
+  (`check-models-exist` and `model-versions-status` return no file path);
+  when it finds no file it opens a search for the model name instead. With
+  the classic UI it opens the library page of the model's type (the classic
+  UI has no per-model link).
 - **Model cards** in lists: status badge and a `+ LM` button on hover.
   Optionally hide cards that are already in the library (**Ctrl+Shift+H**).
   *Previously downloaded* (in the download history, no longer in the library)
   comes from the same batch request `check-models-exist` (field
-  `downloadedVersionIds`). The backend only fills that field with the fix on
-  branch `fix/check-models-exist-downloaded-versions` of the fork; older
-  backends always return `[]`, so the badge does not show on cards (the model
-  panel does show it). If a card links to a specific version
+  `downloadedVersionIds`, only filled for models without local files). Older
+  backends always return `[]`, so the badge does not show on cards there (the
+  model panel does show it). If a card links to a specific version
   (`?modelVersionId=`), only that version counts.
 
 ## How it works
 
 - The **queue and its worker live in the backend** (LoRA Manager's SQLite
-  queue plus a server-side worker on the fork branch `feat/queue-worker`).
+  queue plus the server-side queue worker of the fork).
   The worker starts waiting rows in queue order up to LoRA Manager's
   *Parallel queue downloads* setting (`download_queue_max_concurrent`,
   1–5, default 2), pauses on Civitai rate limits until the cooldown has
@@ -68,7 +81,14 @@ trial or analytics.
   waiting downloads will not start on that backend.
 - Folder and filename: the worker uses the same code path as
   `download-model-get` with `use_default_paths=true`, so the default roots
-  and templates from the LoRA Manager settings apply.
+  and templates from the LoRA Manager settings apply. (Rows added by the
+  modern UI's download dialog can carry their own `destination`; the
+  extension does not set one and only shows such rows.)
+- The version list of a model page comes from `model-versions-status`; the
+  fork caches it on the backend (`cached` / `stale` / `source` in the
+  answer) and the extension caches it for the browser session as well. On a
+  Civitai rate limit (HTTP 429 with `retryAfter`) the extension does not
+  retry right away but waits for `retryAfter` before asking again.
 - All backend traffic goes through the background service worker; content
   scripts and the popup talk to it via runtime messaging. Only GET endpoints
   are used (ComfyUI's origin check blocks POSTs from extensions).
@@ -78,11 +98,18 @@ trial or analytics.
 ## Requirements
 
 - [Bun](https://bun.sh) (used for installing, building and testing; no Node/npm needed).
-- ComfyUI with `comfyui-lora-manager` from the fork, branch
-  `feat/queue-worker` (based on v1.3.0 plus the *Previously downloaded* fix
-  above). That branch adds the server-side queue worker; on an upstream
-  build the popup warns that waiting downloads will not start. Restart
-  ComfyUI after switching the branch.
+- ComfyUI with `comfyui-lora-manager` from the fork (branch `main`; checked
+  against commit `1292409f`). What the extension needs from it:
+
+  | Backend feature | Needed for | Without it |
+  | --- | --- | --- |
+  | Server-side queue worker (`queue_worker` / `worker` in `downloads/queue`) | waiting downloads start | popup banner: waiting downloads will not start |
+  | `downloads/queue/pause-all` / `resume-all` | *Pause queue* / *Resume queue* | button hidden (no worker) or an error |
+  | `downloadedVersionIds` in `check-models-exist` | *Previously downloaded* on cards | no badge on cards |
+  | Modern UI at `/lm-ui/` (optional) | links to the modern UI, model drawer link | links open the classic pages |
+  | Version-list cache, `destination` column (optional) | fewer Civitai lookups; rows from the modern UI's dialog | still works |
+
+  Restart ComfyUI after updating the fork.
 
 ## Install and build
 
@@ -124,15 +151,26 @@ Open the settings (gear icon in the popup):
 - Panel on model pages, badges on cards, hiding library models.
 - *Hide the Create button on model pages* (off by default; applies live).
 - *Domain for links in the popup*: automatic (the site you downloaded from; default) or a fixed civitai.com / .red / .green.
-- *LoRA Manager settings* / *Auto organize*: open LoRA Manager's LoRAs page
-  (`<backend>/loras`); LoRA Manager has no deep links for these, so a hint
-  says where to click. Download folders, filename and folder templates,
-  parallel queue downloads and organizing are configured there:
-  - settings: gear icon at the top right; *General > Downloads* (parallel
-    queue downloads), *Library > Default Roots* (download folders),
-    *Organization* (path/filename templates, auto-organize exclusions);
-  - auto organize: *Bulk* in the toolbar, select models (Ctrl+A selects the
-    visible ones), right-click, *Auto-Organize Selected*.
+- **LoRA Manager interface**: *Automatic* (default), *Modern (/lm-ui/)* or
+  *Classic (/loras)*. Decides which LoRA Manager web UI the links in the
+  popup, on the settings page and in the model panel open. *Automatic* uses
+  the modern UI when the backend serves `/lm-ui/`, else the classic pages.
+  The background checks this with one small read-only `GET <backend>/lm-ui/`
+  (cached for 5 minutes, 30 s when the backend did not answer; *Test
+  connection* checks again). A backend without the route (404, older
+  LoRA Manager) or with an unbuilt UI (503) always gets the classic links,
+  also when *Modern* is selected, so the links never break. The status line
+  under the setting says what was detected.
+
+  | Button | Modern UI | Classic UI |
+  | --- | --- | --- |
+  | *Library* / *Open library* | `/lm-ui/loras` | `/loras` |
+  | *LM ⚙* / *LoRA Manager settings* | `/lm-ui/settings` (Downloads tab: parallel queue downloads, templates; Library & folders tab: default folders) | `/loras`, then the gear icon at the top right (*General > Downloads*, *Library > Default Roots*, *Organization*) |
+  | *Organize* / *Auto organize* | `/lm-ui/loras`, then *Tools* in the toolbar > *Organize…* (no own route) | `/loras`, then *Bulk*, select models (Ctrl+A), right-click, *Auto-Organize Selected* |
+  | *Downloads page* | `/lm-ui/downloads` | not shown |
+  | *Open in LoRA Manager* (model panel) | `/lm-ui/<library>?open=<file_path>`, else `/lm-ui/<library>?q=<name>` or `/lm-ui/search?q=<name>` | `/<library>` |
+
+  Links only open tabs; no extra permission is needed.
 
 ## Permissions
 
@@ -152,6 +190,7 @@ The popup and the settings page say which kind of failure occurred:
 | *The extension's background service is not responding* | The extension's own service worker did not answer. Retry or reload the extension. |
 | *ComfyUI rejected the request (origin check)* | HTTP 403, see below. |
 | *LoRA Manager responded with an error (HTTP 5xx)* | The backend answered with an error; the ComfyUI console has the details. |
+| *Civitai is rate limiting LoRA Manager (HTTP 429)* | Civitai's rate limit; wait a minute. The queue worker continues on its own after the cooldown. |
 | *This LoRA Manager version doesn't support …* | HTTP 404: the endpoint is missing (e.g. the download queue needs the fork build). |
 | *LoRA Manager sent an unexpected response* | Not JSON or an unexpected shape; is the address really ComfyUI with LoRA Manager? |
 
@@ -164,8 +203,11 @@ The popup and the settings page say which kind of failure occurred:
   `--enable-cors-header`; that disables the origin check (the value only sets
   the `Access-Control-Allow-Origin` header).
 - **"This backend has no queue worker"** in the popup: ComfyUI runs a
-  LoRA Manager build without `feat/queue-worker`; switch the fork to that
-  branch and restart ComfyUI.
+  LoRA Manager build without the server-side queue worker (e.g. upstream);
+  switch to the fork and restart ComfyUI.
+- **"LoRA Manager's queue worker is not running"**: the backend has the
+  worker but its loop stopped (`worker.loop_running: false`); restart
+  ComfyUI and check its console.
 - **Ctrl+Shift+H** is also Firefox's shortcut for the history library; use the
   toggle in the settings there if needed.
 
@@ -174,8 +216,8 @@ The popup and the settings page say which kind of failure occurred:
 ```
 src/
   lib/            api client, error classification, address normalization, URL parsing, Civitai origin, LM links, formatting, settings, messages, popup state machine, timeouts, sidebar anchor, types
-  background/     queue (queue reads, actions, badge; no download starts), status-cache
+  background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (/lm-ui/ probe, open in LoRA Manager)
   content/        model panel, card badges, styles
   entrypoints/    background, civitai.content, popup/, options/
-tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor)
+tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, LM links)
 ```

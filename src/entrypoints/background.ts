@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { backend } from '@/background/backend';
 import { enqueue, enqueueMany, queueAction, refresh, setQueuePaused, snapshot } from '@/background/queue';
+import { lmInterfaceInfo, openModelInLm } from '@/background/lm-ui';
 import { cardsStatus, invalidate, modelStatus } from '@/background/status-cache';
 import { errorFields } from '@/lib/error-kind';
 import { listen } from '@/lib/messages';
@@ -83,7 +84,14 @@ export default defineBackground({
         }
         return { results };
       },
-    }, (sender) => void recordLastOrigin(sender.url).catch(() => undefined));
+      'lm-interface': (req) => lmInterfaceInfo({ force: req.force }),
+      'open-in-lm': async (req) => {
+        const modelId = Number(req.modelId);
+        if (!Number.isSafeInteger(modelId) || modelId <= 0) throw new Error('Invalid model id');
+        const versionId = Number.isSafeInteger(req.versionId) && (req.versionId as number) > 0 ? req.versionId : null;
+        return openModelInLm(modelId, versionId, typeof req.modelName === 'string' ? req.modelName : '');
+      },
+    },(sender) => void recordLastOrigin(sender.url).catch(() => undefined));
 
     void getSettings().then(() => refresh().catch(() => undefined));
   },
