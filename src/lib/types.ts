@@ -86,13 +86,18 @@ export interface ModelExistResult {
   downloadedVersionIds: number[];
 }
 
-export interface StartDownloadResult {
-  success: boolean;
-  reason?: string;
-  retry_after?: number;
-  error?: string;
-  download_id?: string;
-  [key: string]: unknown;
+/** State of the backend queue worker (`worker` in /api/lm/downloads/queue). */
+export interface QueueWorkerState {
+  loop_running: boolean;
+  /** Global pause: no new downloads are started (running ones continue). */
+  paused: boolean;
+  max_concurrent: number;
+  active: number;
+  rate_limited: boolean;
+  /** Epoch seconds until which no downloads are started, or null. */
+  rate_limited_until: number | null;
+  retry_after: number;
+  rate_limit_error: string | null;
 }
 
 /** Combined state shown on a model page / card. */

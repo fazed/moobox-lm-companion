@@ -13,6 +13,9 @@ export const KNOWN_CIVITAI_ORIGINS: readonly string[] = [
   'https://civitai.green',
 ];
 
+/** Host match patterns for the Civitai sites (content script, permissions). */
+export const CIVITAI_MATCH_PATTERNS: readonly string[] = KNOWN_CIVITAI_ORIGINS.map((o) => `${o}/*`);
+
 /** Maximum number of remembered keys (oldest are evicted first). */
 export const ORIGIN_MAP_CAP = 500;
 
@@ -26,6 +29,30 @@ export function civitaiOriginOf(url: string | null | undefined): string | null {
     return null;
   }
   return KNOWN_CIVITAI_ORIGINS.includes(origin) ? origin : null;
+}
+
+/**
+ * True when `url` is on a site the content script runs on: exactly
+ * https://civitai.com, https://civitai.red or https://civitai.green
+ * (no subdomains, no other ports, no plain http).
+ */
+export function isSupportedSiteUrl(url: string | null | undefined): boolean {
+  return civitaiOriginOf(url) !== null;
+}
+
+export type TabSiteStatus = 'supported' | 'unsupported' | 'unknown';
+
+/**
+ * Classify the active tab for the popup notice. `url` is the tab URL as the
+ * browser reported it (undefined when the extension may not see it).
+ * `canSeeCivitaiUrls`: the extension holds host access to every Civitai
+ * origin, so a Civitai tab would always report its URL; a hidden URL then
+ * means the tab is certainly not on Civitai. Otherwise a hidden URL is
+ * 'unknown' and no notice is shown.
+ */
+export function classifyTabSite(url: string | null | undefined, canSeeCivitaiUrls: boolean): TabSiteStatus {
+  if (url) return isSupportedSiteUrl(url) ? 'supported' : 'unsupported';
+  return canSeeCivitaiUrls ? 'unsupported' : 'unknown';
 }
 
 /** Remembered origins as [key, origin] pairs, oldest first. */

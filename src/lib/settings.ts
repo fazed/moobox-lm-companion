@@ -5,10 +5,6 @@ import { AUTO_LINK_ORIGIN, sanitizeLinkOrigin } from './civitai-origin';
 export interface Settings {
   /** Normalised base URL, e.g. http://127.0.0.1:8188 */
   backendUrl: string;
-  /** Max downloads this extension starts in parallel (backend caps at 5). */
-  maxConcurrent: number;
-  /** When true the extension does not start new queued downloads. */
-  queuePaused: boolean;
   showModelPanel: boolean;
   showCardBadges: boolean;
   hideInLibrary: boolean;
@@ -23,8 +19,6 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   backendUrl: DEFAULT_BACKEND,
-  maxConcurrent: 2,
-  queuePaused: false,
   showModelPanel: true,
   showCardBadges: true,
   hideInLibrary: false,
@@ -49,7 +43,6 @@ export async function getSettings(): Promise<Settings> {
 
 export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
   const next = { ...(await getSettings()), ...patch };
-  next.maxConcurrent = Math.min(5, Math.max(1, Math.round(next.maxConcurrent) || 1));
   next.linkOrigin = sanitizeLinkOrigin(next.linkOrigin);
   await browser.storage.local.set({ [KEY]: next });
   return next;

@@ -3,7 +3,9 @@
  * background service worker (which owns all backend traffic).
  */
 import { browser } from 'wxt/browser';
-import type { DownloadProgress, HistoryItem, LibraryState, QueueItem, QueueStats, RemoteVersionStatus } from './types';
+import { ClassifiedError, classifyError, describeMessagingError, errorFields, type ErrorFields } from './error-kind';
+import { withTimeout } from './with-timeout';
+import type { DownloadProgress, HistoryItem, LibraryState, QueueItem, QueueStats, QueueWorkerState, RemoteVersionStatus } from './types';
 
 export type QueueAction =
   | 'pause'
@@ -12,7 +14,6 @@ export type QueueAction =
   | 'remove'
   | 'top'
   | 'end'
-  | 'start'
   | 'retry'
   | 'delete-history';
 
@@ -20,11 +21,11 @@ export interface QueueSnapshot {
   queue: Array<QueueItem & { live?: DownloadProgress }>;
   stats: QueueStats;
   history: HistoryItem[];
-  queuePaused: boolean;
-  rateLimitedUntil: number;
+  /** Backend queue worker state; null when the backend has no worker. */
+  worker: QueueWorkerState | null;
 }
 
-export interface HealthResult {
+export interface HealthResult extends Partial<Omit<ErrorFields, 'error'>> {
   ok: boolean;
   backendUrl: string;
   error?: string;
@@ -40,9 +41,14 @@ export interface ModelStatus {
   versions: RemoteVersionStatus[];
   /** Version ids present in the local library (from check-model-exists). */
   libraryVersionIds: number[];
+  /** Version ids in the download history (models without local files). */
+  downloadedVersionIds?: number[];
   /** Queue rows for this model, keyed by version id (0 = unknown version). */
   queue: Record<number, { status: string; progress: number; downloadId: string }>;
+  /** Version list lookup failed (and nothing cached). */
   error?: string;
+  /** The version list is still being fetched; ask again with `wait`. */
+  versionsPending?: boolean;
 }
 
 export interface CardStatus {
@@ -60,7 +66,12 @@ export type Request =
   | { type: 'clear-history'; status?: string }
   | { type: 'retry-all' }
   | { type: 'set-queue-paused'; paused: boolean }
-  | { type: 'model-status'; modelId: number; force?: boolean }
+  /**
+   * `force` refreshes the library lookup. Without `wait`, the answer never
+   * waits for the (slow) remote version list: it uses the cached list, or
+   * none with `versionsPending`.
+   */
+  | { type: 'model-status'; modelId: number; force?: boolean; wait?: boolean }
   | { type: 'cards-status'; modelIds: number[] }
   | {
       type: 'enqueue';
@@ -85,12 +96,30 @@ export interface ResponseMap {
   enqueue: { ok: true; duplicate: boolean; downloadId: string };
 }
 
-type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
+/** Failure responses carry the error kind/status (see error-kind.ts). */
+type Envelope<T> = { ok: true; data: T } | ({ ok: false } & ErrorFields);
 
-export async function send<R extends Request>(req: R): Promise<ResponseMap[R['type']]> {
-  const res = (await browser.runtime.sendMessage(req)) as Envelope<ResponseMap[R['type']]> | undefined;
-  if (!res) throw new Error('No response from the background service');
-  if (!res.ok) throw new Error(res.error);
+/**
+ * Send a request to the background service worker. Rejects (never hangs
+ * longer than `timeoutMs`, when given) when the worker cannot be reached,
+ * does not answer, or its handler failed. The rejection is a
+ * ClassifiedError: 'service-worker' for messaging failures, otherwise the
+ * kind/status the background reported.
+ */
+export async function send<R extends Request>(req: R, opts: { timeoutMs?: number } = {}): Promise<ResponseMap[R['type']]> {
+  let res: Envelope<ResponseMap[R['type']]> | undefined;
+  try {
+    // sendMessage can also throw synchronously (e.g. invalidated extension context).
+    const pending = Promise.resolve().then(() => browser.runtime.sendMessage(req)) as Promise<typeof res>;
+    res = await withTimeout(pending, opts.timeoutMs ?? 0, 'The background service did not respond in time');
+  } catch (err) {
+    throw new ClassifiedError(describeMessagingError(err), 'service-worker');
+  }
+  if (!res || typeof res !== 'object') throw new ClassifiedError('No response from the background service', 'service-worker');
+  if (!res.ok) {
+    const info = classifyError(res);
+    throw new ClassifiedError(info.message, info.kind, info.status, info.endpoint);
+  }
   return res.data;
 }
 
@@ -117,7 +146,7 @@ export function listen(handlers: Handler, onSender?: (sender: Sender) => void): 
     const fn = handlers[req.type] as (r: Request, s: Sender) => Promise<unknown>;
     fn(req, sender).then(
       (data) => sendResponse({ ok: true, data }),
-      (err: unknown) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => sendResponse({ ok: false, ...errorFields(err) }),
     );
     return true;
   });

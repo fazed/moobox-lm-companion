@@ -17,3 +17,4 @@ input[type='text'], select {
 input[type='text'] { flex: 1; min-width: 220px; }
 .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 #status-text.err, #perm-text { color: var(--err); }
+#status-text.warn { color: var(--warn); }

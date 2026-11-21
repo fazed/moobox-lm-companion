@@ -1,18 +1,20 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { backend } from '@/background/backend';
-import { enqueue, queueAction, refresh, snapshot } from '@/background/queue-runner';
+import { enqueue, queueAction, refresh, setQueuePaused, snapshot } from '@/background/queue';
 import { cardsStatus, invalidate, modelStatus } from '@/background/status-cache';
+import { errorFields } from '@/lib/error-kind';
 import { listen } from '@/lib/messages';
 import { recordDownloadOrigin, recordLastOrigin } from '@/lib/origin-store';
-import { getSettings, onSettingsChanged, updateSettings } from '@/lib/settings';
+import { getSettings, onSettingsChanged } from '@/lib/settings';
 
 const TICK = 'lm-tick';
 
 export default defineBackground({
   main() {
-    // Periodic tick: refresh badge and start queued downloads. 30s is the
-    // minimum alarm period in Chrome; the popup polls faster while open.
+    // Periodic tick: refresh the badge counter. The backend worker starts
+    // queued downloads; 30s is the minimum alarm period in Chrome and the
+    // popup polls faster while open.
     const ensureAlarm = () => browser.alarms.create(TICK, { periodInMinutes: 0.5 });
     browser.runtime.onInstalled.addListener(ensureAlarm);
     browser.runtime.onStartup.addListener(ensureAlarm);
@@ -33,7 +35,8 @@ export default defineBackground({
           await api.healthCheck();
           return { ok: true, backendUrl: api.baseUrl };
         } catch (err) {
-          return { ok: false, backendUrl: api.baseUrl, error: (err as Error).message };
+          // Keep the kind/status so the UI can tell "no connection" from "answered with an error".
+          return { ok: false, backendUrl: api.baseUrl, ...errorFields(err) };
         }
       },
       snapshot: () => snapshot(),
@@ -56,10 +59,10 @@ export default defineBackground({
         return { ok: true };
       },
       async 'set-queue-paused'(req) {
-        await updateSettings({ queuePaused: req.paused });
+        await setQueuePaused(req.paused);
         return { ok: true };
       },
-      'model-status': (req) => modelStatus(req.modelId, req.force),
+      'model-status': (req) => modelStatus(req.modelId, { force: req.force, wait: req.wait ?? true }),
       'cards-status': (req) => cardsStatus(req.modelIds),
       async enqueue(req, sender) {
         const res = await enqueue(req);

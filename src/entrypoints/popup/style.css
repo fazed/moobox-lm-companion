@@ -43,6 +43,7 @@ header {
 header h1 { font-size: 14px; margin: 0; flex: 1; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
 .dot.err { background: var(--err); }
 .addr { color: var(--muted); font-size: 11px; }
 main { padding: 8px 12px 12px; }
@@ -51,6 +52,21 @@ main { padding: 8px 12px 12px; }
 .banner { padding: 6px 8px; border-radius: 6px; margin-bottom: 8px; font-size: 12px; }
 .banner.err { background: color-mix(in srgb, var(--err) 15%, transparent); }
 .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.banner.info { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.notices { padding: 8px 12px 0; }
+.notices:empty { display: none; }
+.notices:not(:empty) + main { padding-top: 0; }
+.banner.offline { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.banner.offline strong { font-size: 13px; color: var(--err); }
+.banner.offline.warn strong { color: var(--warn); }
+.banner.offline .reason { word-break: break-word; }
+.banner.offline .addr { font-size: 11px; }
+.banner .row { display: flex; gap: 6px; margin-top: 4px; }
+.banner .hint { color: var(--muted); font-size: 11px; }
+.loading { padding: 12px 0; }
+section.quick { margin: 0; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.quick-grid label.check { display: flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
 section { margin-top: 10px; }
 section > h2 {
   display: flex;
@@ -95,6 +111,7 @@ button {
 }
 button:hover { border-color: var(--accent); }
 button.icon { padding: 2px 6px; min-width: 26px; }
+button.small { padding: 2px 6px; font-size: 11px; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button:disabled { opacity: 0.5; cursor: default; }
 .pill { font-size: 10px; padding: 1px 6px; border-radius: 9px; background: var(--border); color: var(--fg); }

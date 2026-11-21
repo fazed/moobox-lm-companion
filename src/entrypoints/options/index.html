@@ -38,19 +38,18 @@
       </form>
 
       <fieldset>
-        <legend>Downloads</legend>
-        <label for="concurrency">Maximum concurrent downloads started by the extension</label>
-        <select id="concurrency">
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="3">3</option>
-          <option value="4">4</option>
-          <option value="5">5</option>
-        </select>
+        <legend>LoRA Manager</legend>
         <p class="hint">
-          The queue lives in the LoRA Manager backend. The extension starts waiting items while the browser is open;
-          folder and filename follow LoRA Manager's default settings.
+          The download queue and its worker run in LoRA Manager: waiting downloads start on their own, also with the
+          browser closed. Download folders, filename and folder templates, parallel queue downloads and organizing are
+          configured in LoRA Manager itself.
         </p>
+        <div class="row">
+          <button type="button" id="open-lm-settings">LoRA Manager settings</button>
+          <button type="button" id="open-lm-organize">Auto organize</button>
+        </div>
+        <p class="hint" id="lm-settings-hint"></p>
+        <p class="hint" id="lm-organize-hint"></p>
       </fieldset>
 
       <fieldset>

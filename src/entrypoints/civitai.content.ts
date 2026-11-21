@@ -3,6 +3,7 @@ import { clearCards, hasActiveCards, scanCards } from '@/content/cards';
 import { ModelPanel } from '@/content/model-panel';
 import { PAGE_CSS } from '@/content/styles';
 import { parseModelUrl } from '@/lib/civitai-url';
+import { modelInfoFromPage } from '@/lib/page-versions';
 import { debounceMaxWait } from '@/lib/debounce';
 import { getSettings, onSettingsChanged, updateSettings, type Settings } from '@/lib/settings';
 import { createHideTarget, findCreateButton, findPanelAnchor, OWN_HOST_ATTR } from '@/lib/sidebar-anchor';
@@ -36,7 +37,10 @@ export default defineContentScript({
         panel.update(ref);
       } else {
         panel?.destroy();
-        panel = new ModelPanel(ref);
+        // The server-rendered page data names the versions at once (only
+        // for the model the page was loaded with; it is not updated on
+        // client-side navigation, and the model id is checked).
+        panel = new ModelPanel(ref, modelInfoFromPage(document, ref.modelId));
         anchorWaitSince = null;
       }
       placePanel();
@@ -98,6 +102,19 @@ export default defineContentScript({
       scheduleScan();
     });
 
+    // While the panel is not on the page at all (sidebar still rendering, or a
+    // re-render dropped it), look for the anchor on the next frame instead of
+    // waiting for the debounced scan. A floating panel is moved inline by the
+    // debounced scan, so a page without a sidebar is not searched per frame.
+    let placeFrame: number | undefined;
+    const placeSoon = () => {
+      if (placeFrame !== undefined || !panel || panel.mode !== null) return;
+      placeFrame = requestAnimationFrame(() => {
+        placeFrame = undefined;
+        placePanel();
+      });
+    };
+
     const observer = new MutationObserver((mutations) => {
       // Ignore mutations caused only by our own badges.
       // Our own badges and panel host do not count when added. Removals do
@@ -111,13 +128,17 @@ export default defineContentScript({
           Array.from(m.addedNodes).some((n) => !isOwn(n)) ||
           Array.from(m.removedNodes).some((n) => !isBadge(n)),
       );
-      if (relevant) scheduleScan();
+      if (relevant) {
+        placeSoon();
+        scheduleScan();
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
     ctx.onInvalidated(() => {
       observer.disconnect();
       scanner.cancel();
       clearTimeout(anchorTimer);
+      if (placeFrame !== undefined) cancelAnimationFrame(placeFrame);
       panel?.destroy();
       clearCards();
       style.remove();

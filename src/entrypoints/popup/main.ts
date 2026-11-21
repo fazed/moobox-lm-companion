@@ -1,21 +1,51 @@
 import { browser } from 'wxt/browser';
-import { AUTO_LINK_ORIGIN, modelPageUrl, resolveOrigin } from '@/lib/civitai-origin';
+import {
+  AUTO_LINK_ORIGIN,
+  CIVITAI_MATCH_PATTERNS,
+  classifyTabSite,
+  modelPageUrl,
+  resolveOrigin,
+  type TabSiteStatus,
+} from '@/lib/civitai-origin';
 import { h } from '@/lib/dom';
+import { LM_AUTO_ORGANIZE_HINT, LM_SETTINGS_HINT, lmPageUrl } from '@/lib/lm-links';
 import { formatAgo, formatBytes, statusLabel } from '@/lib/format';
 import { send, type QueueAction, type QueueSnapshot } from '@/lib/messages';
 import { loadOrigins, type OriginState } from '@/lib/origin-store';
-import { getSettings, onSettingsChanged } from '@/lib/settings';
+import { classifyError } from '@/lib/error-kind';
+import {
+  describeFailure,
+  errorMessage,
+  NO_QUEUE_WORKER_TEXT,
+  settle,
+  stateFromPoll,
+  statusIndicator,
+  type ConnectionState,
+} from '@/lib/popup-state';
+import { getSettings, onSettingsChanged, updateSettings, type Settings } from '@/lib/settings';
 import type { HistoryItem, QueueItem } from '@/lib/types';
 
 const POLL_MS = 1500;
+/** The background health check itself times out after 4 s. */
+const HEALTH_TIMEOUT_MS = 6000;
+const SNAPSHOT_TIMEOUT_MS = 15_000;
+const ACTION_TIMEOUT_MS = 30_000;
+
 const app = document.getElementById('app')!;
 
-let lastRenderKey = '';
+let state: ConnectionState = { phase: 'loading', backendUrl: '' };
+let siteStatus: TabSiteStatus = 'unknown';
 let busy = false;
+let retrying = false;
 let actionError = '';
 let origins: OriginState = { entries: [], lastOrigin: null };
 /** Fixed Civitai origin chosen in the settings, or 'auto'. */
 let linkOrigin = AUTO_LINK_ORIGIN;
+/** Configured backend address, read from storage (known without the background). */
+let backendUrl = '';
+/** A click is in progress; DOM swaps wait until it ends. */
+let pointerDown = false;
+let renderPending = false;
 
 /** Link to the model on the chosen Civitai site, or the one it was downloaded from. */
 function modelLink(modelId: number | null, versionId: number | null): string | null {
@@ -29,12 +59,11 @@ function thumb(url: string): Node {
 function titleOf(item: { model_name: string; version_name: string; model_id: number | null; model_version_id: number | null }): Node {
   const text = item.model_name || `Model ${item.model_id ?? '?'}`;
   const href = modelLink(item.model_id, item.model_version_id);
-  const title = h('div', { class: 'title', title: text }, href ? h('a', { href, target: '_blank' }, text) : text);
-  return title;
+  return h('div', { class: 'title', title: text }, href ? h('a', { href, target: '_blank' }, text) : text);
 }
 
 async function act(action: QueueAction, downloadId: string | null, historyId?: number): Promise<void> {
-  await run(() => send({ type: 'queue-action', action, downloadId, historyId }));
+  await run(() => send({ type: 'queue-action', action, downloadId, historyId }, { timeoutMs: ACTION_TIMEOUT_MS }));
 }
 
 async function run(fn: () => Promise<unknown>): Promise<void> {
@@ -44,10 +73,10 @@ async function run(fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn();
   } catch (err) {
-    actionError = (err as Error).message;
+    actionError = errorMessage(err);
   } finally {
     busy = false;
-    lastRenderKey = '';
+    renderDynamic();
     void poll();
   }
 }
@@ -100,7 +129,6 @@ function queuedRow(item: QueueItem): Node {
     h(
       'div',
       { class: 'actions' },
-      btn('▶', 'Start now', () => act('start', item.download_id)),
       btn('⤒', 'Move to top', () => act('top', item.download_id)),
       btn('⤓', 'Move to end', () => act('end', item.download_id)),
       btn('✕', 'Cancel (move to history)', () => act('cancel', item.download_id)),
@@ -136,122 +164,323 @@ function historyRow(item: HistoryItem): Node {
   );
 }
 
-function render(snap: QueueSnapshot | null, health: { ok: boolean; backendUrl: string; error?: string }): void {
-  const key = JSON.stringify([snap, health, actionError, origins, linkOrigin]);
-  if (key === lastRenderKey) return;
-  lastRenderKey = key;
+function openSettings(): void {
+  void Promise.resolve()
+    .then(() => browser.runtime.openOptionsPage())
+    .catch(() => undefined);
+}
 
-  const header = h(
+function openLm(url: string): void {
+  void Promise.resolve()
+    .then(() => browser.tabs.create({ url: lmPageUrl(url) }))
+    .catch(() => undefined);
+}
+
+function renderHeader(): HTMLElement {
+  const dot = statusIndicator(state);
+  const url = state.backendUrl || backendUrl;
+  return h(
     'header',
     {},
-    h('span', { class: `dot ${health.ok ? 'ok' : 'err'}`, title: health.ok ? 'Connected' : 'Not connected' }),
-    h('h1', {}, 'LoRA Manager', h('div', { class: 'addr' }, health.backendUrl)),
-    btn('⚙', 'Settings', () => void browser.runtime.openOptionsPage()),
+    h('span', { class: `dot ${dot.cls}`, title: dot.label }),
+    h('h1', {}, 'LoRA Manager', h('div', { class: 'addr' }, url ? `${dot.label} · ${url}` : dot.label)),
+    url ? btn('LM ⚙', `LoRA Manager settings (opens LoRA Manager). ${LM_SETTINGS_HINT}`, () => openLm(url), 'small') : null,
+    url ? btn('Organize', `Auto organize (opens LoRA Manager). ${LM_AUTO_ORGANIZE_HINT}`, () => openLm(url), 'small') : null,
+    btn('⚙', 'Extension settings', openSettings),
   );
+}
 
-  const main = h('main', {});
-  if (!health.ok) {
-    main.append(h('div', { class: 'banner err' }, health.error ?? 'Backend unreachable', h('br'), 'Check the address in the settings.'));
-  }
-  if (actionError) main.append(h('div', { class: 'banner err' }, actionError));
+function siteNotice(): Node | null {
+  if (siteStatus !== 'unsupported') return null;
+  return h(
+    'div',
+    { class: 'banner info', id: 'site-notice' },
+    'This page is not supported. Open civitai.com, civitai.red or civitai.green to use the download panel.',
+  );
+}
 
-  if (snap) {
-    const s = snap.stats;
-    const paused = snap.queuePaused;
-    main.append(
+function offlineNotice(s: Extract<ConnectionState, { phase: 'failed' }>): Node {
+  const url = s.backendUrl || backendUrl;
+  const view = describeFailure(s.failure, url, s.healthOk);
+  return h(
+    'div',
+    { class: `banner ${view.tone} offline`, id: 'offline-notice', 'data-kind': s.failure.kind },
+    h('strong', {}, view.heading),
+    view.summary ? h('div', { class: 'summary' }, view.summary) : null,
+    view.detail ? h('div', { class: 'reason' }, view.detail) : null,
+    h('div', { class: 'addr' }, `Configured address: ${url || 'unknown'}`),
+    h(
+      'div',
+      { class: 'row' },
+      h('button', { class: 'primary', id: 'retry', disabled: retrying, onclick: () => void retry() }, retrying ? 'Retrying…' : 'Retry'),
+      h('button', { id: 'open-settings', onclick: openSettings }, 'Open settings'),
+    ),
+    h('div', { class: 'hint' }, view.hint),
+  );
+}
+
+function queueView(snap: QueueSnapshot): Node[] {
+  const out: Node[] = [];
+  const s = snap.stats;
+  const worker = snap.worker;
+  const paused = worker?.paused ?? false;
+  out.push(
+    h(
+      'div',
+      { class: 'toolbar' },
+      worker
+        ? h(
+            'button',
+            {
+              class: paused ? 'primary' : '',
+              title: paused
+                ? 'Resume queue: LoRA Manager starts waiting downloads again'
+                : 'Pause queue: LoRA Manager starts no new downloads (running ones continue)',
+              onclick: () => run(() => send({ type: 'set-queue-paused', paused: !paused }, { timeoutMs: ACTION_TIMEOUT_MS })),
+            },
+            paused ? '▶ Resume queue' : '⏸ Pause queue',
+          )
+        : null,
+      h('span', { class: 'stats' }, `${s.downloading} active · ${s.queued} waiting · ${s.completed} done · ${s.failed} failed`),
+    ),
+  );
+  if (!worker) {
+    out.push(
       h(
         'div',
-        { class: 'toolbar' },
-        h(
-          'button',
-          {
-            class: paused ? 'primary' : '',
-            title: paused ? 'Resume queue: new downloads will start again' : 'Do not start new downloads',
-            onclick: () => run(() => send({ type: 'set-queue-paused', paused: !paused })),
-          },
-          paused ? '▶ Resume queue' : '⏸ Pause queue',
-        ),
-        h('span', { class: 'stats' }, `${s.downloading} active · ${s.queued} waiting · ${s.completed} done · ${s.failed} failed`),
+        { class: 'banner err' },
+        NO_QUEUE_WORKER_TEXT,
       ),
     );
-    if (snap.rateLimitedUntil > Date.now()) {
-      const secs = Math.ceil((snap.rateLimitedUntil - Date.now()) / 1000);
-      main.append(h('div', { class: 'banner warn' }, `Civitai rate limit: queue resumes in ~${secs}s.`));
-    }
-
-    const active = snap.queue.filter((q) => q.status !== 'queued');
-    const waiting = snap.queue.filter((q) => q.status === 'queued');
-
-    main.append(
-      h('section', {}, h('h2', {}, `Active (${active.length})`), ...(active.length ? active.map(activeRow) : [h('div', { class: 'empty' }, 'No active downloads')])),
-      h(
-        'section',
-        {},
-        h(
-          'h2',
-          {},
-          `Waiting (${waiting.length})`,
-          h('span', { class: 'spacer' }),
-          waiting.length ? btn('Clear waiting', 'Remove all waiting items', () => run(() => send({ type: 'clear-queue', status: 'queued' })), '') : null,
-        ),
-        ...(waiting.length ? waiting.map(queuedRow) : [h('div', { class: 'empty' }, 'Queue is empty')]),
-      ),
-      h(
-        'section',
-        {},
-        h(
-          'h2',
-          {},
-          'History',
-          h('span', { class: 'spacer' }),
-          s.failed + s.canceled > 0 ? btn('↻ Retry failed', 'Re-queue all failed/canceled items', () => run(() => send({ type: 'retry-all' })), '') : null,
-          snap.history.length ? btn('Clear done', 'Remove completed items from history', () => run(() => send({ type: 'clear-history', status: 'completed' })), '') : null,
-          snap.history.length ? btn('Clear all', 'Clear entire history', () => run(() => send({ type: 'clear-history' })), '') : null,
-        ),
-        ...(snap.history.length ? snap.history.map(historyRow) : [h('div', { class: 'empty' }, 'No history yet')]),
-      ),
-    );
+  } else if (worker.rate_limited_until && worker.rate_limited_until * 1000 > Date.now()) {
+    const secs = Math.ceil(worker.rate_limited_until - Date.now() / 1000);
+    out.push(h('div', { class: 'banner warn' }, `Civitai rate limit: LoRA Manager resumes the queue in ~${secs}s.`));
   }
 
-  app.replaceChildren(header, main);
+  const active = snap.queue.filter((q) => q.status !== 'queued');
+  const waiting = snap.queue.filter((q) => q.status === 'queued');
+  const t = ACTION_TIMEOUT_MS;
+
+  out.push(
+    h('section', {}, h('h2', {}, `Active (${active.length})`), ...(active.length ? active.map(activeRow) : [h('div', { class: 'empty' }, 'No active downloads')])),
+    h(
+      'section',
+      {},
+      h(
+        'h2',
+        {},
+        `Waiting (${waiting.length})`,
+        h('span', { class: 'spacer' }),
+        waiting.length ? btn('Clear waiting', 'Remove all waiting items', () => run(() => send({ type: 'clear-queue', status: 'queued' }, { timeoutMs: t })), '') : null,
+      ),
+      ...(waiting.length ? waiting.map(queuedRow) : [h('div', { class: 'empty' }, 'Queue is empty')]),
+    ),
+    h(
+      'section',
+      {},
+      h(
+        'h2',
+        {},
+        'History',
+        h('span', { class: 'spacer' }),
+        s.failed + s.canceled > 0 ? btn('↻ Retry failed', 'Re-queue all failed/canceled items', () => run(() => send({ type: 'retry-all' }, { timeoutMs: t })), '') : null,
+        snap.history.length ? btn('Clear done', 'Remove completed items from history', () => run(() => send({ type: 'clear-history', status: 'completed' }, { timeoutMs: t })), '') : null,
+        snap.history.length ? btn('Clear all', 'Clear entire history', () => run(() => send({ type: 'clear-history' }, { timeoutMs: t })), '') : null,
+      ),
+      ...(snap.history.length ? snap.history.map(historyRow) : [h('div', { class: 'empty' }, 'No history yet')]),
+    ),
+  );
+  return out;
 }
 
-type Health = { ok: boolean; backendUrl: string; error?: string };
-let lastSnap: QueueSnapshot | null = null;
-let lastHealth: Health | null = null;
+// --- quick (local) settings: built once, never depend on the backend --------
 
-async function poll(): Promise<void> {
-  origins = await loadOrigins().catch(() => origins);
-  linkOrigin = await getSettings()
-    .then((s) => s.linkOrigin)
-    .catch(() => linkOrigin);
-  const health = await send({ type: 'health' }).catch((err: Error) => ({ ok: false, backendUrl: '', error: err.message }));
-  let snap: QueueSnapshot | null = null;
-  if (health.ok) {
-    try {
-      snap = await send({ type: 'snapshot' });
-    } catch (err) {
-      health.ok = false;
-      health.error = (err as Error).message;
-    }
+const QUICK_TOGGLES: Array<{ key: 'showModelPanel' | 'showCardBadges' | 'hideInLibrary' | 'hideCreateButton'; label: string }> = [
+  { key: 'showModelPanel', label: 'Download panel on model pages' },
+  { key: 'showCardBadges', label: 'Status badges on model cards' },
+  { key: 'hideInLibrary', label: 'Hide cards already in the library' },
+  { key: 'hideCreateButton', label: 'Hide the Create button' },
+];
+const quickInputs = new Map<string, HTMLInputElement>();
+
+function buildQuickSettings(): HTMLElement {
+  const rows = QUICK_TOGGLES.map(({ key, label }) => {
+    const input = h('input', { type: 'checkbox', id: `quick-${key}`, disabled: true });
+    input.addEventListener('change', () => {
+      void updateSettings({ [key]: input.checked } as Partial<Settings>).catch((err: unknown) => {
+        actionError = `Could not save the setting: ${errorMessage(err)}`;
+        renderDynamic();
+      });
+    });
+    quickInputs.set(key, input);
+    return h('label', { class: 'check' }, input, label);
+  });
+  return h(
+    'section',
+    { class: 'quick', id: 'quick-settings' },
+    h('h2', {}, 'Civitai page options', h('span', { class: 'spacer' }), btn('All settings', 'Open the extension settings', openSettings, 'small')),
+    h('div', { class: 'quick-grid' }, ...rows),
+  );
+}
+
+function applyQuickSettings(s: Settings): void {
+  for (const { key } of QUICK_TOGGLES) {
+    const input = quickInputs.get(key);
+    if (!input) continue;
+    input.checked = s[key];
+    input.disabled = false;
   }
-  lastSnap = snap;
-  lastHealth = health;
-  render(snap, health);
 }
 
-// Apply a changed link domain right away by re-rendering the last data.
+// --- rendering ----------------------------------------------------------------
+
+const headerSlot = h('div', { id: 'header-slot' });
+const noticeSlot = h('div', { class: 'notices' });
+const contentSlot = h('main', {});
+const quickSettings = buildQuickSettings();
+app.replaceChildren(headerSlot, contentSlot, quickSettings);
+contentSlot.before(noticeSlot);
+
+let lastHeaderKey = '';
+let lastNoticeKey = '';
+let lastContentKey = '';
+
+/** Re-render the parts that depend on connection/site state (skipped while a click is in progress). */
+function renderDynamic(): void {
+  if (pointerDown) {
+    renderPending = true;
+    return;
+  }
+  renderPending = false;
+  try {
+    const headerKey = JSON.stringify([statusIndicator(state), state.backendUrl, backendUrl]);
+    if (headerKey !== lastHeaderKey) {
+      lastHeaderKey = headerKey;
+      headerSlot.replaceChildren(renderHeader());
+    }
+
+    const noticeKey = JSON.stringify([siteStatus, actionError]);
+    if (noticeKey !== lastNoticeKey) {
+      lastNoticeKey = noticeKey;
+      noticeSlot.replaceChildren(
+        ...[siteNotice(), actionError ? h('div', { class: 'banner err' }, actionError) : null].filter((n): n is Node => !!n),
+      );
+    }
+
+    const contentKey = JSON.stringify([state, retrying, origins, linkOrigin, backendUrl]);
+    if (contentKey !== lastContentKey) {
+      lastContentKey = contentKey;
+      if (state.phase === 'loading') {
+        const url = state.backendUrl || backendUrl;
+        contentSlot.replaceChildren(h('div', { class: 'empty loading', id: 'loading' }, url ? `Connecting to LoRA Manager at ${url}…` : 'Connecting to LoRA Manager…'));
+      } else if (state.phase === 'failed') {
+        contentSlot.replaceChildren(offlineNotice(state));
+      } else {
+        contentSlot.replaceChildren(...queueView(state.snapshot));
+      }
+    }
+  } catch (err) {
+    // Never leave the popup empty because of a rendering bug.
+    contentSlot.replaceChildren(h('div', { class: 'banner err' }, `Could not render the popup: ${errorMessage(err)}`));
+  }
+}
+
+// --- polling ------------------------------------------------------------------
+
+let currentPoll: Promise<void> | null = null;
+
+function poll(): Promise<void> {
+  currentPoll ??= pollOnce().finally(() => {
+    currentPoll = null;
+  });
+  return currentPoll;
+}
+
+async function pollOnce(): Promise<void> {
+  try {
+    const settings = await settle(getSettings());
+    if (settings.ok) {
+      backendUrl = settings.value.backendUrl;
+      linkOrigin = settings.value.linkOrigin;
+      applyQuickSettings(settings.value);
+      renderDynamic();
+    }
+    const stored = await settle(loadOrigins());
+    if (stored.ok) origins = stored.value;
+
+    const health = await settle(send({ type: 'health' }, { timeoutMs: HEALTH_TIMEOUT_MS }));
+    let next = stateFromPoll(backendUrl, health);
+    if (next.phase === 'loading') {
+      // Healthy: keep showing the previous queue while the snapshot loads.
+      if (state.phase === 'failed') {
+        state = next;
+        renderDynamic();
+      }
+      const snap = await settle(send({ type: 'snapshot' }, { timeoutMs: SNAPSHOT_TIMEOUT_MS }));
+      next = stateFromPoll(backendUrl, health, snap);
+    }
+    state = next;
+  } catch (err) {
+    state = { phase: 'failed', backendUrl, failure: classifyError(err), healthOk: false };
+  }
+  renderDynamic();
+}
+
+async function retry(): Promise<void> {
+  if (retrying) return;
+  retrying = true;
+  actionError = '';
+  renderDynamic();
+  try {
+    await poll();
+  } finally {
+    retrying = false;
+    renderDynamic();
+  }
+}
+
+/**
+ * Notice for the active tab. Opening the popup from the toolbar grants
+ * activeTab, so the URL is visible on any site without the `tabs` permission.
+ */
+async function detectSite(): Promise<void> {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    const url = tab?.url || (tab as { pendingUrl?: string } | undefined)?.pendingUrl;
+    const canSee = url
+      ? false
+      : await browser.permissions.contains({ origins: [...CIVITAI_MATCH_PATTERNS] }).catch(() => false);
+    siteStatus = classifyTabSite(url, canSee);
+  } catch {
+    siteStatus = 'unknown';
+  }
+  renderDynamic();
+}
+
+// Apply changed settings right away (link domain, quick toggles, address).
 onSettingsChanged((s) => {
-  if (s.linkOrigin === linkOrigin) return;
+  applyQuickSettings(s);
+  const addressChanged = s.backendUrl !== backendUrl;
+  backendUrl = s.backendUrl;
   linkOrigin = s.linkOrigin;
-  if (lastHealth && !pointerDown) render(lastSnap, lastHealth);
+  renderDynamic();
+  if (addressChanged) void poll();
 });
 
 // Do not swap the DOM between mousedown and mouseup, or the click is lost.
-let pointerDown = false;
 document.addEventListener('pointerdown', () => (pointerDown = true), true);
-document.addEventListener('pointerup', () => setTimeout(() => (pointerDown = false), 0), true);
+document.addEventListener(
+  'pointerup',
+  () =>
+    setTimeout(() => {
+      pointerDown = false;
+      if (renderPending) renderDynamic();
+    }, 0),
+  true,
+);
 
+renderDynamic();
+void detectSite();
 void poll();
 setInterval(() => {
   if (!busy && !pointerDown) void poll();

@@ -6,11 +6,14 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import type { ModelStatus } from '@/lib/messages';
 import { cardState } from '@/lib/state';
 
 interface Options {
   library?: Record<number, number[]>;
   history?: Record<number, number[]>;
+  /** Gate for model-versions-status responses (simulates a slow Civitai). */
+  versionsGate?: Promise<void>;
 }
 
 function fakeBackend(opts: Options) {
@@ -24,6 +27,18 @@ function fakeBackend(opts: Options) {
     const path = url.pathname.replace('/api/lm', '');
     calls.push({ path, params });
     switch (path) {
+      case '/model-versions-status': {
+        await opts.versionsGate;
+        const id = Number(params.modelId);
+        return json({
+          success: true,
+          modelId: id,
+          modelName: `Model ${id}`,
+          modelType: 'lora',
+          supported: true,
+          versions: [{ id: id * 10, name: 'v1', thumbnailUrl: null, inLibrary: false, hasBeenDownloaded: false }],
+        });
+      }
       case '/downloads/queue':
         return json({ success: true, queue: [], stats: { queued: 0, downloading: 0, paused: 0, completed: 0, failed: 0, canceled: 0 } });
       case '/check-models-exist':
@@ -55,7 +70,8 @@ async function setup(opts: Options) {
   await fakeBrowser.storage.local.set({ settings: { backendUrl: 'http://127.0.0.1:8188' } });
   const cache = await import('@/background/status-cache');
   const batches = () => backend.calls.filter((c) => c.path === '/check-models-exist');
-  return { cache, batches };
+  const versionCalls = () => backend.calls.filter((c) => c.path === '/model-versions-status');
+  return { cache, batches, versionCalls };
 }
 
 describe('cardsStatus', () => {
@@ -78,6 +94,47 @@ describe('cardsStatus', () => {
     cache.invalidate(2);
     await cache.cardsStatus([2]);
     expect(batches()).toHaveLength(2);
+  });
+});
+
+describe('modelStatus', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('answers without the version list while it loads, then shares one request', async () => {
+    let open!: () => void;
+    const versionsGate = new Promise<void>((r) => (open = r));
+    const { cache, versionCalls } = await setup({ library: { 5: [50] }, versionsGate });
+
+    const fast = await cache.modelStatus(5, { wait: false });
+    expect(fast).toMatchObject({ versions: [], versionsPending: true, libraryVersionIds: [50] });
+    expect(fast.error).toBeUndefined();
+
+    const waiting = [cache.modelStatus(5, { wait: true }), cache.modelStatus(5, { wait: true })];
+    open();
+    const [a, b] = (await Promise.all(waiting)) as [ModelStatus, ModelStatus];
+    expect(a.versions.map((v) => v.id)).toEqual([50]);
+    expect(a.versions[0]!.inLibrary).toBe(true);
+    expect(b.versionsPending).toBeUndefined();
+    expect(versionCalls()).toHaveLength(1);
+  });
+
+  it('persists the version list in session storage across worker restarts', async () => {
+    const { cache } = await setup({});
+    await cache.modelStatus(6, { wait: true });
+    const stored = await fakeBrowser.storage.session.get('lm-versions:6');
+    expect(stored['lm-versions:6']).toMatchObject({ value: { modelId: 6 } });
+
+    // New module instance = restarted service worker; storage is kept.
+    vi.resetModules();
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      calls.push(new URL(String(input)).pathname);
+      return new Response(JSON.stringify({ success: true, results: [], queue: [], stats: {} }), { status: 200 });
+    }));
+    const restarted = await import('@/background/status-cache');
+    const res = await restarted.modelStatus(6, { wait: false });
+    expect(res.versions.map((v) => v.id)).toEqual([60]);
+    expect(calls).not.toContain('/api/lm/model-versions-status');
   });
 });
 

@@ -56,6 +56,7 @@ button:disabled { opacity: .5; cursor: default; }
 .badge.queued, .badge.paused { background: #e8590c; color: #fff; }
 .badge.downloading { background: #1971c2; color: #fff; }
 .badge.offline { background: #c92a2a; color: #fff; }
+.badge.loading { opacity: .75; }
 .msg { font-size: 12px; color: #9aa0a6; }
 .msg.err { color: #ff8787; }
 .bar { height: 4px; background: #373a40; border-radius: 2px; overflow: hidden; }
@@ -82,7 +83,7 @@ button:disabled { opacity: .5; cursor: default; }
   background: var(--mantine-color-blue-filled, #1971c2);
   border-color: var(--mantine-color-blue-filled, #1971c2); color: #fff;
 }
-:host([data-mode="inline"]) .badge:is(.none, .failed) {
+:host([data-mode="inline"]) .badge:is(.none, .failed, .loading) {
   background: var(--mantine-color-default-border, #373a40);
 }
 :host([data-mode="inline"]) .msg { color: var(--mantine-color-dimmed, #9aa0a6); }

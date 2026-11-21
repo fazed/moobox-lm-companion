@@ -10,7 +10,9 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'LM Civitai (private)',
     description: 'Send Civitai models to the ComfyUI LoRA Manager download queue.',
-    permissions: ['storage', 'alarms'],
+    // activeTab: the popup reads the active tab URL (supported-site notice)
+    // without the broad `tabs` permission; granted when the toolbar button is clicked.
+    permissions: ['storage', 'alarms', 'activeTab'],
     host_permissions: LOOPBACK_HOSTS,
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     action: { default_title: 'LoRA Manager downloads' },

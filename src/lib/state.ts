@@ -19,7 +19,7 @@ export function versionState(status: ModelStatus, versionId: number | null): Ver
   }
   const remote = status.versions.find((v) => v.id === versionId);
   if (status.libraryVersionIds.includes(versionId) || remote?.inLibrary) return { state: 'in-library', progress: 0 };
-  if (remote?.hasBeenDownloaded) return { state: 'downloaded-before', progress: 0 };
+  if (remote?.hasBeenDownloaded || status.downloadedVersionIds?.includes(versionId)) return { state: 'downloaded-before', progress: 0 };
   return { state: 'none', progress: 0 };
 }
 

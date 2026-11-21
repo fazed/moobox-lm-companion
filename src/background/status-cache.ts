@@ -1,23 +1,67 @@
 /**
  * Library/queue status for model pages and model cards, with small TTL
  * caches so scrolling a feed does not hammer the backend.
+ *
+ * The remote version list is the slow part: the backend asks Civitai on every
+ * call. It is cached stale-while-revalidate in browser.storage.session (so a
+ * service-worker restart does not empty it), fetched once per model at a time,
+ * and never blocks the fast library/queue part of a model status.
  */
+import { browser } from 'wxt/browser';
+import { LmApiError } from '@/lib/api';
 import type { CardStatus, ModelStatus } from '@/lib/messages';
+import { SwrCache, withRetry, type CacheEntry, type CacheStore } from '@/lib/swr-cache';
 import type { LibraryState, ModelExistResult, ModelVersionsStatus, QueueItem } from '@/lib/types';
 import { backend } from './backend';
-import { getCachedQueue, onQueueChange } from './queue-runner';
+import { getCachedQueue, onQueueChange } from './queue';
 
 const REMOTE_TTL_MS = 5 * 60_000; // Civitai version list (proxied by backend)
+const REMOTE_ERROR_RETRY_MS = 30_000;
 const LOCAL_TTL_MS = 60_000; // library + download-history lookups
 const QUEUE_MAX_AGE_MS = 3_000;
 const BATCH = 50;
+const STORE_PREFIX = 'lm-versions:';
 
 interface Entry<T> {
   at: number;
   value: T;
 }
 
-const remoteCache = new Map<number, Entry<ModelVersionsStatus | { error: string }>>();
+/** Persistent store for the version list; memory only where storage.session is missing. */
+const sessionStore: CacheStore<ModelVersionsStatus> | undefined = (() => {
+  const area = (browser.storage as { session?: typeof browser.storage.local } | undefined)?.session;
+  if (!area) return undefined;
+  return {
+    async load(key) {
+      const k = STORE_PREFIX + key;
+      return ((await area.get(k)) as Record<string, CacheEntry<ModelVersionsStatus> | undefined>)[k];
+    },
+    async save(key, entry) {
+      await area.set({ [STORE_PREFIX + key]: entry });
+    },
+  };
+})();
+
+/** Timeouts, 429 and 5xx are worth another try; 404 & co. are not. */
+const transient = (err: unknown) =>
+  !(err instanceof LmApiError) || err.status === 0 || err.status === 429 || err.status >= 500;
+
+const remoteCache = new SwrCache<ModelVersionsStatus>({
+  fetch: (modelId) =>
+    withRetry(
+      async () => {
+        const res = await (await backend()).modelVersionsStatus(modelId);
+        if (!Array.isArray(res?.versions)) {
+          throw new Error((res as { error?: string } | undefined)?.error || 'Unexpected version list response');
+        }
+        return res;
+      },
+      { retries: 2, baseMs: 1500, shouldRetry: transient },
+    ),
+  freshMs: REMOTE_TTL_MS,
+  errorRetryMs: REMOTE_ERROR_RETRY_MS,
+  store: sessionStore,
+});
 const localCache = new Map<number, Entry<ModelExistResult>>();
 
 // When a row leaves the queue (finished/failed/removed) its model's library
@@ -29,9 +73,14 @@ onQueueChange((queue, previous) => {
   }
 });
 
+/**
+ * Forget the library lookup of a model. Its version list is only marked
+ * stale: a download does not change it (library flags come from the local
+ * lookup), so it is refreshed in the background.
+ */
 export function invalidate(modelId: number): void {
   localCache.delete(modelId);
-  remoteCache.delete(modelId);
+  remoteCache.markStale(modelId);
 }
 
 function fresh<T>(entry: Entry<T> | undefined, ttl: number): entry is Entry<T> {
@@ -95,23 +144,24 @@ export async function cardsStatus(modelIds: number[]): Promise<Record<number, Ca
   return out;
 }
 
-export async function modelStatus(modelId: number, force = false): Promise<ModelStatus> {
-  if (force) invalidate(modelId);
+/**
+ * Status of one model page. Library and queue are always fresh-ish and fast;
+ * the version list comes from the cache (stale-while-revalidate). With
+ * `wait`, a model without any cached list waits for the backend; otherwise
+ * the answer has `versionsPending` and no versions.
+ */
+export async function modelStatus(
+  modelId: number,
+  opts: { force?: boolean; wait?: boolean } = {},
+): Promise<ModelStatus> {
+  if (opts.force) localCache.delete(modelId);
   const api = await backend();
 
-  let remote = remoteCache.get(modelId);
-  if (!fresh(remote, REMOTE_TTL_MS)) {
-    try {
-      const res = await api.modelVersionsStatus(modelId);
-      remote = { at: Date.now(), value: res };
-    } catch (err) {
-      // Civitai lookup failed (offline / rate limit): retry sooner.
-      remote = { at: Date.now() - REMOTE_TTL_MS + 30_000, value: { error: (err as Error).message } };
-    }
-    remoteCache.set(modelId, remote);
-  }
-
-  const [local, queue] = await Promise.all([localStatus([modelId]), getCachedQueue(QUEUE_MAX_AGE_MS)]);
+  const [remote, local, queue] = await Promise.all([
+    remoteCache.get(modelId, opts.wait ?? true),
+    localStatus([modelId]),
+    getCachedQueue(QUEUE_MAX_AGE_MS),
+  ]);
   const lib = local.get(modelId);
   const libraryVersionIds = (lib?.versions ?? [])
     .map((v) => Number(v.versionId))
@@ -132,15 +182,17 @@ export async function modelStatus(modelId: number, force = false): Promise<Model
   );
 
   const r = remote.value;
-  if ('error' in r) {
+  if (!r) {
     return {
       modelId,
       modelName: '',
       supported: true,
       versions: [],
       libraryVersionIds,
+      downloadedVersionIds: lib?.downloadedVersionIds ?? [],
       queue: queueMap,
-      error: r.error,
+      error: remote.pending ? undefined : (remote.error ?? 'no data'),
+      versionsPending: remote.pending || undefined,
     };
   }
   return {
@@ -151,11 +203,12 @@ export async function modelStatus(modelId: number, force = false): Promise<Model
     reason: r.reason,
     versions: r.versions.map((v) => ({
       ...v,
-      // The local lookup is fresher than the (5 min cached) remote list.
+      // The local lookup is fresher than the (cached) remote list.
       inLibrary: lib ? libraryVersionIds.includes(v.id) : v.inLibrary,
       hasBeenDownloaded: v.hasBeenDownloaded || (lib?.downloadedVersionIds ?? []).includes(v.id),
     })),
     libraryVersionIds,
+    downloadedVersionIds: lib?.downloadedVersionIds ?? [],
     queue: queueMap,
   };
 }

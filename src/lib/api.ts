@@ -10,18 +10,30 @@ import type {
   ModelVersionsStatus,
   QueueItem,
   QueueStats,
-  StartDownloadResult,
+  QueueWorkerState,
 } from './types';
+
+import { kindForStatus, type ErrorKind } from './error-kind';
 
 type Params = Record<string, string | number | boolean | null | undefined>;
 
+/**
+ * Backend failure. `status` 0 means no answer at all; `kind` classifies the
+ * failure for the UI (see error-kind.ts); `endpoint` is the API path.
+ */
 export class LmApiError extends Error {
+  readonly kind: ErrorKind;
+  readonly endpoint?: string;
+
   constructor(
     message: string,
     readonly status: number,
+    opts: { kind?: ErrorKind; endpoint?: string } = {},
   ) {
     super(message);
     this.name = 'LmApiError';
+    this.kind = opts.kind ?? kindForStatus(status);
+    this.endpoint = opts.endpoint;
   }
 }
 
@@ -62,7 +74,7 @@ export class LmApi {
       });
     } catch (err) {
       const reason = err instanceof Error && err.name === 'TimeoutError' ? 'timeout' : 'unreachable';
-      throw new LmApiError(`Backend ${reason} (${this.baseUrl})`, 0);
+      throw new LmApiError(`Backend ${reason} (${this.baseUrl})`, 0, { kind: 'unreachable', endpoint: path });
     }
 
     const text = await res.text();
@@ -79,15 +91,21 @@ export class LmApi {
         throw new LmApiError(
           'HTTP 403: ComfyUI rejected the request (origin check). See README: --enable-cors-header.',
           403,
+          { endpoint: path },
         );
       }
       const msg =
         (body && typeof body === 'object' && 'error' in body && String((body as { error: unknown }).error)) ||
         text.slice(0, 200) ||
         res.statusText;
-      throw new LmApiError(`HTTP ${res.status}: ${msg}`, res.status);
+      throw new LmApiError(`HTTP ${res.status}: ${msg}`, res.status, { endpoint: path });
     }
-    if (body === undefined) throw new LmApiError('Unexpected response (not JSON)', res.status);
+    if (body === undefined || body === null || typeof body !== 'object') {
+      throw new LmApiError(`Unexpected response from ${path} (not a JSON object)`, res.status, {
+        kind: 'bad-response',
+        endpoint: path,
+      });
+    }
     return body as T;
   }
 
@@ -97,9 +115,13 @@ export class LmApi {
     return this.get('/api/lm/health-check', undefined, { timeoutMs: 4000 });
   }
 
-  /** Remote version list (from Civitai via backend) with library flags. */
-  modelVersionsStatus(modelId: number): Promise<ModelVersionsStatus & { success: boolean }> {
-    return this.get('/api/lm/model-versions-status', { modelId }, { timeoutMs: 20_000 });
+  /**
+   * Remote version list (from Civitai via backend) with library flags. The
+   * backend asks Civitai on every call (~0.7 s, much longer when Civitai is
+   * slow or rate limited), so callers cache it.
+   */
+  modelVersionsStatus(modelId: number, timeoutMs = 12_000): Promise<ModelVersionsStatus & { success: boolean }> {
+    return this.get('/api/lm/model-versions-status', { modelId }, { timeoutMs });
   }
 
   /**
@@ -113,8 +135,28 @@ export class LmApi {
 
   // --- queue ----------------------------------------------------------------
 
-  getQueue(): Promise<{ success: boolean; queue: QueueItem[]; stats: QueueStats }> {
+  /**
+   * Queue, stats and (fork branch feat/queue-worker) the worker capability:
+   * `queue_worker: true` plus `worker` state. Older backends omit both.
+   */
+  getQueue(): Promise<{
+    success: boolean;
+    queue: QueueItem[];
+    stats: QueueStats;
+    queue_worker?: boolean;
+    worker?: QueueWorkerState;
+  }> {
     return this.get('/api/lm/downloads/queue');
+  }
+
+  /** Stop the backend worker from starting new downloads (persisted). */
+  pauseAll() {
+    return this.get<{ success: boolean; error?: string; worker?: QueueWorkerState }>('/api/lm/downloads/queue/pause-all');
+  }
+
+  /** Let the backend worker start downloads again. */
+  resumeAll() {
+    return this.get<{ success: boolean; error?: string; worker?: QueueWorkerState }>('/api/lm/downloads/queue/resume-all');
   }
 
   getHistory(limit = 50, status?: string): Promise<{ success: boolean; items: HistoryItem[]; total: number }> {
@@ -140,26 +182,6 @@ export class LmApi {
         thumbnail_url: item.thumbnailUrl,
       },
       { timeoutMs: 30_000 },
-    );
-  }
-
-  /**
-   * Run a queued download on the backend. The request only returns when the
-   * download has finished (or failed), so there is no timeout. The backend
-   * moves the queue row to 'downloading' and later into history itself.
-   */
-  startDownload(item: Pick<QueueItem, 'download_id' | 'model_id' | 'model_version_id' | 'source' | 'file_params'>): Promise<StartDownloadResult> {
-    return this.get<StartDownloadResult>(
-      '/api/lm/download-model-get',
-      {
-        model_id: item.model_id,
-        model_version_id: item.model_version_id,
-        download_id: item.download_id,
-        use_default_paths: true,
-        source: item.source && item.source !== 'retry' ? item.source : undefined,
-        file_params: item.file_params || undefined,
-      },
-      { timeoutMs: null, acceptErrorBody: true },
     );
   }
 
