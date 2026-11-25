@@ -17,7 +17,8 @@ trial or analytics.
   The popup always renders: *Connecting…*, the queue, or a notice with the
   reason, the configured address, *Retry* and *Open settings*. The notice
   names the actual failure (see Troubleshooting): no connection, background
-  service not responding, 403 origin check, backend error (HTTP 5xx), missing
+  service not responding, 403 origin check, 403 from LoRA Manager's request
+  guard (`csrf_blocked`), backend error (HTTP 5xx), missing
   endpoint (HTTP 404) or an unexpected response. When the health check passes
   and only the queue request fails, the status dot turns amber ("Connected,
   but the queue request failed"). The Civitai page
@@ -91,9 +92,50 @@ trial or analytics.
   retry right away but waits for `retryAfter` before asking again.
 - All backend traffic goes through the background service worker; content
   scripts and the popup talk to it via runtime messaging. Only GET endpoints
-  are used (ComfyUI's origin check blocks POSTs from extensions).
+  are used (ComfyUI's origin check blocks POSTs from extensions). Several of
+  them change state; see *Request guard* below.
 - Links in the popup open the Civitai site (civitai.com, .red or .green) the
   download was added from; otherwise the last used one, else civitai.com.
+
+## Request guard (state-changing GET routes)
+
+The fork guards the GET routes that change state
+(`py/utils/request_guard.py`, documented in its `ui/README.md`, section
+*Request guard for state-changing GET routes*). Of the routes the extension
+calls, these are guarded:
+
+| Extension action | Guarded route |
+| --- | --- |
+| *Download* (panel, card badge) | `downloads/queue/add`; `downloads/queue/move-to-top` for *Download now* |
+| Pause / resume / cancel a download | `pause-download`, `resume-download`, `cancel-download-get`; fallbacks `downloads/queue/status`, `downloads/queue/complete` |
+| Remove, move to top / end, clear | `downloads/queue/remove`, `move-to-top`, `move-to-end`, `clear` |
+| *Pause queue* / *Resume queue* | `downloads/queue/pause-all`, `resume-all` |
+| History: retry, retry all, remove, clear | `downloads/history/retry`, `retry-all`, `delete`, `clear` |
+
+Everything else the extension calls is a read and is not guarded:
+`health-check`, `downloads/queue`, `downloads/history`,
+`download-progress/<id>`, `model-versions-status`, `check-models-exist`,
+`<library>/list` and the `GET /lm-ui/` probe. The badge alarm and the popup
+poll only use these reads, so polling never hits the guard.
+
+For a guarded route the backend allows a request with `Sec-Fetch-Site:
+same-origin` or `none`, with an `Origin` of scheme `chrome-extension`,
+`moz-extension` or `safari-web-extension`, with an `X-LM-Client` header and
+no foreign `Origin`, or with neither `Sec-Fetch-Site` nor `Origin`
+(non-browser clients). The extension relies on the first two: its
+background fetches carry either `Sec-Fetch-Site: none` or its own
+extension `Origin`. It deliberately sends **no custom header** (no
+`X-LM-Client`): it is not needed, and a custom header can make the browser
+send a CORS preflight (`OPTIONS`), which ComfyUI only answers with CORS
+headers when started with `--enable-cors-header`; downloads and queue actions
+would then fail. A test pins that no request carries a custom header.
+
+Anything else gets HTTP 403 with
+`{"success": false, "error": "Cross-site request blocked: ...", "code": "csrf_blocked"}`.
+The extension shows that as *LoRA Manager blocked the request as cross-site*
+(distinct from ComfyUI's plain 403 origin check), fails the action once
+without retrying or calling a fallback route, and stops a multi-version
+*Download* after the first rejection. See Troubleshooting.
 
 ## Requirements
 
@@ -189,6 +231,7 @@ The popup and the settings page say which kind of failure occurred:
 | *Can't reach LoRA Manager at …* / *Not connected* | No connection (refused, timeout, wrong address). Start ComfyUI or fix the address; for a non-local address also grant the host permission. |
 | *The extension's background service is not responding* | The extension's own service worker did not answer. Retry or reload the extension. |
 | *ComfyUI rejected the request (origin check)* | HTTP 403, see below. |
+| *LoRA Manager blocked the request as cross-site* | HTTP 403 `csrf_blocked` from LoRA Manager's request guard, see below. |
 | *LoRA Manager responded with an error (HTTP 5xx)* | The backend answered with an error; the ComfyUI console has the details. |
 | *Civitai is rate limiting LoRA Manager (HTTP 429)* | Civitai's rate limit; wait a minute. The queue worker continues on its own after the cooldown. |
 | *This LoRA Manager version doesn't support …* | HTTP 404: the endpoint is missing (e.g. the download queue needs the fork build). |
@@ -202,6 +245,17 @@ The popup and the settings page say which kind of failure occurred:
   If you still get a 403 (e.g. in Firefox), start ComfyUI with
   `--enable-cors-header`; that disables the origin check (the value only sets
   the `Access-Control-Allow-Origin` header).
+- **HTTP 403 `csrf_blocked`** (*LoRA Manager blocked the request as
+  cross-site*): LoRA Manager's request guard rejected a state-changing GET
+  (download, queue or history action; see *Request guard* above). The
+  browser sent the request without an extension `Origin` and with a
+  `Sec-Fetch-Site` other than `none`/`same-origin`. Update LoRA Manager (the
+  fork) and this extension, restart ComfyUI and reload the extension
+  (`chrome://extensions` or `about:debugging`). Also check that the address
+  in the settings is the ComfyUI server itself, not a reverse proxy that
+  rewrites or strips the `Origin` / `Sec-Fetch-*` headers. The ComfyUI
+  console logs the first block per origin (`py.utils.request_guard`) with
+  the headers it saw.
 - **"This backend has no queue worker"** in the popup: ComfyUI runs a
   LoRA Manager build without the server-side queue worker (e.g. upstream);
   switch to the fork and restart ComfyUI.
@@ -219,5 +273,5 @@ src/
   background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (/lm-ui/ probe, open in LoRA Manager)
   content/        model panel, card badges, styles
   entrypoints/    background, civitai.content, popup/, options/
-tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, LM links)
+tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links)
 ```
