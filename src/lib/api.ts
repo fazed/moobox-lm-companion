@@ -2,6 +2,12 @@
  * Thin client for the LoRA Manager backend. Only GET endpoints are used:
  * ComfyUI's origin check rejects extension POSTs, and the backend exposes
  * GET aliases for everything the companion extension needs.
+ *
+ * Requests deliberately carry no custom headers (no `X-LM-Client`): the
+ * backend's request guard already accepts the extension's own requests
+ * (extension-scheme `Origin`, or `Sec-Fetch-Site: none`), and a custom header
+ * could trigger a CORS preflight that ComfyUI does not answer. Pinned by
+ * tests/request-guard.test.ts.
  */
 import type {
   DownloadProgress,
@@ -14,7 +20,7 @@ import type {
   QueueWorkerState,
 } from './types';
 
-import { kindForStatus, type ErrorKind } from './error-kind';
+import { CSRF_BLOCKED_MESSAGE, isCsrfBlockedBody, kindForStatus, type ErrorKind } from './error-kind';
 
 type Params = Record<string, string | number | boolean | null | undefined>;
 
@@ -101,6 +107,11 @@ export class LmApi {
     }
 
     if (!res.ok) {
+      // LoRA Manager's request guard (state-changing GET routes): always an
+      // error, also where other error bodies are returned to the caller.
+      if (res.status === 403 && isCsrfBlockedBody(body)) {
+        throw new LmApiError(CSRF_BLOCKED_MESSAGE, 403, { kind: 'csrf-blocked', endpoint: path });
+      }
       if (opts.acceptErrorBody && body && typeof body === 'object') return body as T;
       if (res.status === 403) {
         throw new LmApiError(

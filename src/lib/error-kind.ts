@@ -12,8 +12,13 @@ export const ERROR_KINDS = [
   'unreachable',
   /** The extension's own background service did not answer. */
   'service-worker',
-  /** HTTP 403: ComfyUI's origin check. */
+  /** HTTP 403: ComfyUI's origin check (plain 403, no JSON body). */
   'forbidden',
+  /**
+   * HTTP 403 with `code: "csrf_blocked"`: LoRA Manager's request guard
+   * rejected a state-changing GET as cross-site (fork, py/utils/request_guard.py).
+   */
+  'csrf-blocked',
   /**
    * HTTP 429: Civitai rate-limits LoRA Manager (e.g. model-versions-status
    * answers `{error, retryAfter}` with 429). Temporary; retry later.
@@ -65,6 +70,23 @@ export function isErrorKind(value: unknown): value is ErrorKind {
   return typeof value === 'string' && (ERROR_KINDS as readonly string[]).includes(value);
 }
 
+/** `code` of the backend request guard's 403 body. */
+export const CSRF_BLOCKED_CODE = 'csrf_blocked';
+
+/** What to do about a csrf_blocked answer (popup, options page, panel). */
+export const CSRF_BLOCKED_HINT =
+  'Update LoRA Manager and this extension, then reload the extension. Also check that the address in the settings is the ComfyUI server itself, not a proxy that rewrites request headers.';
+
+/** Error text of an LmApiError for a csrf_blocked answer (shown as is in the panel and popup). */
+export const CSRF_BLOCKED_MESSAGE = `HTTP 403: LoRA Manager blocked the request as cross-site (csrf_blocked). ${CSRF_BLOCKED_HINT}`;
+
+/** True for the request guard's JSON body `{success: false, error, code: "csrf_blocked"}`. */
+export function isCsrfBlockedBody(body: unknown): boolean {
+  return !!body && typeof body === 'object' && (body as { code?: unknown }).code === CSRF_BLOCKED_CODE;
+}
+
+const CSRF_TEXT_RE = /\bcsrf_blocked\b|cross-site request blocked|blocked the request as cross-site/i;
+
 /** Kind for an HTTP status (0 = no response at all). */
 export function kindForStatus(status: number): ErrorKind {
   if (status === 0) return 'unreachable';
@@ -107,6 +129,7 @@ export function describeMessagingError(err: unknown): string {
 /** Best-effort kind from message text only (fallback for unknown shapes). */
 export function kindFromMessage(message: string): { kind: ErrorKind; status?: number } {
   if (SERVICE_WORKER_RE.test(message)) return { kind: 'service-worker' };
+  if (CSRF_TEXT_RE.test(message)) return { kind: 'csrf-blocked', status: 403 };
   const http = /\bHTTP (\d{3})\b/.exec(message);
   if (http) {
     const status = Number(http[1]);
@@ -133,7 +156,8 @@ export function classifyError(err: unknown): ErrorInfo {
 
   if (ownKind) return clean({ kind: ownKind, message, status, endpoint });
   if (status !== undefined && (status === 0 || status >= 400)) {
-    return clean({ kind: kindForStatus(status), message, status, endpoint });
+    const kind = status === 403 && CSRF_TEXT_RE.test(message) ? 'csrf-blocked' : kindForStatus(status);
+    return clean({ kind, message, status, endpoint });
   }
   const guess = kindFromMessage(message);
   return clean({ kind: guess.kind, message, status: status ?? guess.status, endpoint });
