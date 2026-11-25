@@ -276,3 +276,114 @@ describe('worker notices in the popup', () => {
     expect(queueStatsLine({ queue: rows, stats, worker: null })).toBe('2 active · 1 waiting · 5 done · 1 failed');
   });
 });
+
+describe('request guard of the fork (HTTP 403 csrf_blocked on state-changing GETs)', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  /** Guarded routes the extension calls (GUARDED_GET_ROUTES in py/utils/request_guard.py). */
+  const GUARDED = new Set([
+    '/api/lm/downloads/queue/add',
+    '/api/lm/downloads/queue/remove',
+    '/api/lm/downloads/queue/move-to-top',
+    '/api/lm/downloads/queue/move-to-end',
+    '/api/lm/downloads/queue/clear',
+    '/api/lm/downloads/queue/pause-all',
+    '/api/lm/downloads/queue/resume-all',
+    '/api/lm/downloads/queue/complete',
+    '/api/lm/downloads/queue/status',
+    '/api/lm/downloads/history/clear',
+    '/api/lm/downloads/history/delete',
+    '/api/lm/downloads/history/retry',
+    '/api/lm/downloads/history/retry-all',
+    '/api/lm/pause-download',
+    '/api/lm/resume-download',
+    '/api/lm/cancel-download-get',
+  ]);
+  const CSRF = {
+    success: false,
+    error: 'Cross-site request blocked: this endpoint changes state. Same-origin pages and LoRA Manager clients must send the X-LM-Client header.',
+    code: 'csrf_blocked',
+  };
+
+  /** A fork whose guard rejects every guarded route; reads answer normally. */
+  async function guardedBackend() {
+    fakeBrowser.reset();
+    vi.resetModules();
+    const paths: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const path = new URL(String(input)).pathname;
+        paths.push(path);
+        if (GUARDED.has(path)) return json(CSRF, 403);
+        if (path === '/api/lm/downloads/history') return json({ success: true, items: [], total: 0 });
+        if (path.startsWith('/api/lm/download-progress/')) return json({ success: true, progress: 5 });
+        if (path === '/api/lm/health-check') return json({ status: 'ok' });
+        return json({ ...LIVE_QUEUE, queue: [{ download_id: 'd1', model_id: 1, status: 'downloading' }] });
+      }),
+    );
+    await fakeBrowser.storage.local.set({ settings: { backendUrl: 'http://127.0.0.1:8188' } });
+    const mod = await import('@/background/queue');
+    const guardedCalls = () => paths.filter((p) => GUARDED.has(p));
+    return { mod, paths, guardedCalls };
+  }
+
+  it('polling (badge alarm, popup snapshot) only uses unguarded reads', async () => {
+    const { mod, guardedCalls, paths } = await guardedBackend();
+    await mod.refresh();
+    await mod.snapshot();
+    expect(paths.length).toBeGreaterThan(0);
+    expect(guardedCalls()).toEqual([]);
+  });
+
+  it('a blocked queue action fails once with csrf-blocked, without fallback calls', async () => {
+    for (const action of ['pause', 'resume', 'cancel', 'remove', 'top', 'end', 'retry', 'delete-history'] as const) {
+      const { mod, guardedCalls } = await guardedBackend();
+      const err = await mod.queueAction(action, 'd1', 1).catch((e: unknown) => e);
+      expect(err, action).toMatchObject({ kind: 'csrf-blocked', status: 403 });
+      expect(classifyError(err).kind, action).toBe('csrf-blocked');
+      // One request to the guard, no "complete"/"status" fallback afterwards.
+      expect(guardedCalls(), action).toHaveLength(1);
+    }
+  });
+
+  it('pause-all / resume-all surface csrf-blocked', async () => {
+    const { mod, guardedCalls } = await guardedBackend();
+    await expect(mod.setQueuePaused(true)).rejects.toMatchObject({ kind: 'csrf-blocked' });
+    await expect(mod.setQueuePaused(false)).rejects.toMatchObject({ kind: 'csrf-blocked' });
+    expect(guardedCalls()).toEqual(['/api/lm/downloads/queue/pause-all', '/api/lm/downloads/queue/resume-all']);
+  });
+
+  it('a blocked enqueue does not move to top or retry', async () => {
+    const { mod, guardedCalls } = await guardedBackend();
+    const err = await mod.enqueue({ modelId: 1, versionId: 2, modelName: 'M', versionName: 'v', thumbnailUrl: 't', startNow: true }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ kind: 'csrf-blocked' });
+    expect(guardedCalls()).toEqual(['/api/lm/downloads/queue/add']);
+  });
+
+  it('a blocked batch stops after the first wave and reports every item', async () => {
+    const { mod, guardedCalls } = await guardedBackend();
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      modelId: 1,
+      versionId: 100 + i,
+      modelName: 'M',
+      versionName: `v${i}`,
+      thumbnailUrl: 't',
+      startNow: false,
+    }));
+    const results = await mod.enqueueMany(items);
+    expect(results).toHaveLength(10);
+    for (const r of results) expect(r.error).toMatch(/blocked .*cross-site/i);
+    // At most one wave of concurrent requests (3), not one per item.
+    expect(guardedCalls().length).toBeLessThanOrEqual(3);
+  });
+
+  it('is not retried by the version-list cache', async () => {
+    fakeBrowser.reset();
+    vi.resetModules();
+    const cache = await import('@/background/status-cache');
+    const { LmApiError: Err } = await import('@/lib/api');
+    expect(cache.transient(new Err('HTTP 403: x', 403, { kind: 'csrf-blocked' }))).toBe(false);
+    expect(cache.transient(new Err('HTTP 403: x', 403))).toBe(false);
+  });
+});
