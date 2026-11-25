@@ -18,7 +18,7 @@ trial or analytics.
   reason, the configured address, *Retry* and *Open settings*. The notice
   names the actual failure (see Troubleshooting): no connection, background
   service not responding, 403 origin check, 403 from LoRA Manager's request
-  guard (`csrf_blocked`), backend error (HTTP 5xx), missing
+  guard (`csrf_blocked`), 403 from its Host check (`host_not_allowed`), backend error (HTTP 5xx), missing
   endpoint (HTTP 404) or an unexpected response. When the health check passes
   and only the queue request fails, the status dot turns amber ("Connected,
   but the queue request failed"). The Civitai page
@@ -137,6 +137,22 @@ The extension shows that as *LoRA Manager blocked the request as cross-site*
 without retrying or calling a fallback route, and stops a multi-version
 *Download* after the first rejection. See Troubleshooting.
 
+### Host check
+
+The fork also checks the `Host` header of every LoRA Manager route (reads
+included) against DNS rebinding. IP addresses, `localhost` and
+`*.localhost` are always allowed, so the usual `127.0.0.1:8188` setup is not
+affected. A hostname such as `comfy.lan:8188` or a reverse-proxy domain must
+be listed in LoRA Manager's `allowed_hosts` setting (or the environment
+variable `LORA_MANAGER_ALLOWED_HOSTS`, comma-separated); otherwise every
+request gets HTTP 403
+`{"success": false, "error": "Host not allowed: <host>. ...", "code": "host_not_allowed"}`.
+The extension shows that as *LoRA Manager refuses this hostname (Host not
+allowed)*, treats it like `csrf_blocked` (no retries or fallback routes, a
+multi-version *Download* stops after the first rejection), and the settings
+page shows a short hint under the address field whenever the address uses a
+hostname.
+
 ## Requirements
 
 - [Bun](https://bun.sh) (used for installing, building and testing; no Node/npm needed).
@@ -232,6 +248,7 @@ The popup and the settings page say which kind of failure occurred:
 | *The extension's background service is not responding* | The extension's own service worker did not answer. Retry or reload the extension. |
 | *ComfyUI rejected the request (origin check)* | HTTP 403, see below. |
 | *LoRA Manager blocked the request as cross-site* | HTTP 403 `csrf_blocked` from LoRA Manager's request guard, see below. |
+| *LoRA Manager refuses this hostname (Host not allowed)* | HTTP 403 `host_not_allowed`: the address uses a hostname LoRA Manager does not allow. Use the IP address (e.g. `127.0.0.1:8188`) in the settings, or add the hostname to LoRA Manager's `allowed_hosts` setting (env `LORA_MANAGER_ALLOWED_HOSTS`, comma-separated; an environment variable takes effect after a ComfyUI restart). See *Host check*. |
 | *LoRA Manager responded with an error (HTTP 5xx)* | The backend answered with an error; the ComfyUI console has the details. |
 | *Civitai is rate limiting LoRA Manager (HTTP 429)* | Civitai's rate limit; wait a minute. The queue worker continues on its own after the cooldown. |
 | *This LoRA Manager version doesn't support …* | HTTP 404: the endpoint is missing (e.g. the download queue needs the fork build). |
