@@ -11,7 +11,7 @@
  * "the backend answered, but the request failed".
  */
 import { needsRuntimePermission } from './address';
-import { classifyError, CSRF_BLOCKED_HINT, type ErrorInfo, type ErrorKind } from './error-kind';
+import { classifyError, CSRF_BLOCKED_HINT, HOST_NOT_ALLOWED_HINT, type ErrorInfo, type ErrorKind } from './error-kind';
 import type { HealthResult, QueueSnapshot } from './messages';
 import type { QueueWorkerState } from './types';
 
@@ -89,6 +89,8 @@ export function statusIndicator(state: ConnectionState): { cls: DotClass; label:
           return { cls: 'err', label: 'Rejected by ComfyUI (HTTP 403)' };
         case 'csrf-blocked':
           return { cls: 'err', label: 'Blocked by LoRA Manager as cross-site (HTTP 403)' };
+        case 'host-not-allowed':
+          return { cls: 'err', label: 'LoRA Manager refuses this hostname (HTTP 403)' };
         case 'rate-limited':
           return { cls: 'warn', label: 'Connected, but Civitai is rate limiting LoRA Manager' };
         case 'server-error':
@@ -188,6 +190,14 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
         summary,
         detail: `HTTP 403 (csrf_blocked)${failure.endpoint ? ` on ${failure.endpoint}` : ''}.`,
         hint: CSRF_BLOCKED_HINT,
+      };
+    case 'host-not-allowed':
+      return {
+        tone: 'err',
+        heading: 'LoRA Manager refuses this hostname (Host not allowed)',
+        summary,
+        detail: `HTTP 403 (host_not_allowed)${failure.endpoint ? ` on ${failure.endpoint}` : ''}.`,
+        hint: HOST_NOT_ALLOWED_HINT,
       };
     case 'rate-limited':
       return {
@@ -316,6 +326,11 @@ export function connectionStatusLine(health: Settled<HealthResult>, where: strin
       return {
         cls: 'err',
         text: `Connected to ${url}, but LoRA Manager blocked the request as cross-site (HTTP 403, csrf_blocked). ${CSRF_BLOCKED_HINT}`,
+      };
+    case 'host-not-allowed':
+      return {
+        cls: 'err',
+        text: `Connected to ${url}, but LoRA Manager refuses this hostname (HTTP 403, host_not_allowed). ${HOST_NOT_ALLOWED_HINT}`,
       };
     case 'rate-limited':
       return { cls: 'warn', text: `Connected to ${url}, but Civitai is rate limiting LoRA Manager (HTTP 429). Try again in a minute.` };

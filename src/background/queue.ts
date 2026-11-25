@@ -235,8 +235,8 @@ export async function enqueue(input: EnqueueItem): Promise<{ duplicate: boolean;
  * queue once afterwards. Results are in input order; a failure only affects
  * its own item. Rows are appended as their requests finish, so with more
  * than one in flight the queue order may differ from the input order.
- * After a hard rejection (HTTP 403: ComfyUI's origin check or LoRA Manager's
- * request guard) the remaining items fail with the same error without
+ * After a hard rejection (HTTP 403: ComfyUI's origin check, LoRA Manager's
+ * request guard or its Host check) the remaining items fail with the same error without
  * another request: every further one would be rejected the same way.
  */
 export async function enqueueMany(items: EnqueueItem[]): Promise<BatchItemResult[]> {

@@ -20,6 +20,12 @@ export const ERROR_KINDS = [
    */
   'csrf-blocked',
   /**
+   * HTTP 403 with `code: "host_not_allowed"`: LoRA Manager's Host check (anti
+   * DNS-rebinding) refused a hostname that is not loopback and not listed in
+   * its `allowed_hosts` setting.
+   */
+  'host-not-allowed',
+  /**
    * HTTP 429: Civitai rate-limits LoRA Manager (e.g. model-versions-status
    * answers `{error, retryAfter}` with 429). Temporary; retry later.
    */
@@ -87,6 +93,35 @@ export function isCsrfBlockedBody(body: unknown): boolean {
 
 const CSRF_TEXT_RE = /\bcsrf_blocked\b|cross-site request blocked|blocked the request as cross-site/i;
 
+/** `code` of the backend Host check's 403 body. */
+export const HOST_NOT_ALLOWED_CODE = 'host_not_allowed';
+
+/** What to do about a host_not_allowed answer (popup, options page, panel). */
+export const HOST_NOT_ALLOWED_HINT =
+  "Use the IP address (e.g. 127.0.0.1) in this extension's address setting, or add the hostname to LoRA Manager's allowed_hosts setting (or the environment variable LORA_MANAGER_ALLOWED_HOSTS, comma-separated).";
+
+/** True for the Host check's JSON body `{success: false, error, code: "host_not_allowed"}`. */
+export function isHostNotAllowedBody(body: unknown): boolean {
+  return !!body && typeof body === 'object' && (body as { code?: unknown }).code === HOST_NOT_ALLOWED_CODE;
+}
+
+/** Host named in the backend's "Host not allowed: <host>. ..." text, if it looks like one. */
+export function hostFromNotAllowedError(error: unknown): string | undefined {
+  if (typeof error !== 'string') return undefined;
+  const m = /Host not allowed:\s*(\S+?)\.?(?:\s|$)/i.exec(error);
+  const host = m?.[1];
+  return host && host.length <= 260 && /^[A-Za-z0-9.:_\-[\]]+$/.test(host) ? host : undefined;
+}
+
+/** Error text of an LmApiError for a host_not_allowed answer (shown as is in the panel and popup). */
+export function hostNotAllowedMessage(host?: string): string {
+  const safe = host && /^[A-Za-z0-9.:_\-[\]]+$/.test(host) ? host : undefined;
+  const what = safe ? `the hostname ${safe}` : 'this hostname';
+  return `HTTP 403: LoRA Manager refuses ${what} (Host not allowed, host_not_allowed). ${HOST_NOT_ALLOWED_HINT}`;
+}
+
+const HOST_TEXT_RE = /\bhost_not_allowed\b|\bhost not allowed\b/i;
+
 /** Kind for an HTTP status (0 = no response at all). */
 export function kindForStatus(status: number): ErrorKind {
   if (status === 0) return 'unreachable';
@@ -130,6 +165,7 @@ export function describeMessagingError(err: unknown): string {
 export function kindFromMessage(message: string): { kind: ErrorKind; status?: number } {
   if (SERVICE_WORKER_RE.test(message)) return { kind: 'service-worker' };
   if (CSRF_TEXT_RE.test(message)) return { kind: 'csrf-blocked', status: 403 };
+  if (HOST_TEXT_RE.test(message)) return { kind: 'host-not-allowed', status: 403 };
   const http = /\bHTTP (\d{3})\b/.exec(message);
   if (http) {
     const status = Number(http[1]);
@@ -156,7 +192,12 @@ export function classifyError(err: unknown): ErrorInfo {
 
   if (ownKind) return clean({ kind: ownKind, message, status, endpoint });
   if (status !== undefined && (status === 0 || status >= 400)) {
-    const kind = status === 403 && CSRF_TEXT_RE.test(message) ? 'csrf-blocked' : kindForStatus(status);
+    const kind =
+      status === 403 && CSRF_TEXT_RE.test(message)
+        ? 'csrf-blocked'
+        : status === 403 && HOST_TEXT_RE.test(message)
+          ? 'host-not-allowed'
+          : kindForStatus(status);
     return clean({ kind, message, status, endpoint });
   }
   const guess = kindFromMessage(message);

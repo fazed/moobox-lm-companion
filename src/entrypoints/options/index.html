@@ -17,9 +17,10 @@
           <legend>LoRA Manager backend</legend>
           <label for="address">Address (port, host:port or http(s)://host[:port])</label>
           <div class="row">
-            <input id="address" type="text" placeholder="127.0.0.1:8188" autocomplete="off" spellcheck="false" />
+            <input id="address" type="text" placeholder="127.0.0.1:8188" autocomplete="off" spellcheck="false" aria-describedby="host-hint" />
             <button type="submit" class="primary">Save</button>
           </div>
+          <p class="hint" id="host-hint" hidden></p>
           <div class="row" id="presets"></div>
           <p class="hint">
             ComfyUI Desktop usually runs on port <b>8000</b>, a regular ComfyUI install on <b>8188</b>.

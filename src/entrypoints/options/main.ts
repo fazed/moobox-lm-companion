@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { needsRuntimePermission, normalizeBackendAddress, originPattern, PORT_PRESETS } from '@/lib/address';
+import { hostCheckHint, needsRuntimePermission, normalizeBackendAddress, originPattern, PORT_PRESETS } from '@/lib/address';
 import { h } from '@/lib/dom';
 import {
   interfaceStatusText,
@@ -19,6 +19,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const form = $<HTMLFormElement>('backend-form');
 const address = $<HTMLInputElement>('address');
+const hostHint = $<HTMLParagraphElement>('host-hint');
 const statusDot = $<HTMLSpanElement>('status-dot');
 const statusText = $<HTMLSpanElement>('status-text');
 const permRow = $<HTMLDivElement>('perm-row');
@@ -35,6 +36,13 @@ function setStatus(state: 'ok' | 'warn' | 'err' | 'idle', text: string): void {
   statusDot.className = `dot ${state === 'idle' ? '' : state}`;
   statusText.className = state === 'err' || state === 'warn' ? state : '';
   statusText.textContent = text;
+}
+
+/** Hint about LoRA Manager's Host check, only for an address with a hostname (not an IP or localhost). */
+function updateHostHint(): void {
+  const text = hostCheckHint(address.value);
+  hostHint.textContent = text ?? '';
+  hostHint.hidden = !text;
 }
 
 /** Origins we need but do not have (backend host; civitai for content scripts). */
@@ -94,6 +102,7 @@ function saveAddress(raw: string): void {
     return;
   }
   address.value = norm.url;
+  updateHostHint();
   // permissions.request needs the user gesture, so call it before any await.
   const granted = needsRuntimePermission(norm.url)
     ? browser.permissions.request({ origins: [originPattern(norm.url)] })
@@ -133,6 +142,7 @@ async function init(): Promise<void> {
     e.preventDefault();
     saveAddress(address.value);
   });
+  address.addEventListener('input', updateHostHint);
   $<HTMLButtonElement>('test').addEventListener('click', () => void testConnection());
 
   // Links open the interface chosen above (see refreshInterface); the
@@ -160,6 +170,7 @@ async function init(): Promise<void> {
     setStatus('err', `Could not read the stored settings: ${errorMessage(err)}`);
   }
   address.value = settings.backendUrl;
+  updateHostHint();
   for (const key of toggles) {
     const el = $<HTMLInputElement>(key);
     el.checked = settings[key];

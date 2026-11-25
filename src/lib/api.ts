@@ -20,7 +20,15 @@ import type {
   QueueWorkerState,
 } from './types';
 
-import { CSRF_BLOCKED_MESSAGE, isCsrfBlockedBody, kindForStatus, type ErrorKind } from './error-kind';
+import {
+  CSRF_BLOCKED_MESSAGE,
+  hostFromNotAllowedError,
+  hostNotAllowedMessage,
+  isCsrfBlockedBody,
+  isHostNotAllowedBody,
+  kindForStatus,
+  type ErrorKind,
+} from './error-kind';
 
 type Params = Record<string, string | number | boolean | null | undefined>;
 
@@ -111,6 +119,12 @@ export class LmApi {
       // error, also where other error bodies are returned to the caller.
       if (res.status === 403 && isCsrfBlockedBody(body)) {
         throw new LmApiError(CSRF_BLOCKED_MESSAGE, 403, { kind: 'csrf-blocked', endpoint: path });
+      }
+      // LoRA Manager's Host check (anti DNS-rebinding, every LM route): the
+      // configured hostname is not allowed; same treatment as csrf_blocked.
+      if (res.status === 403 && isHostNotAllowedBody(body)) {
+        const host = hostFromNotAllowedError((body as { error?: unknown }).error);
+        throw new LmApiError(hostNotAllowedMessage(host), 403, { kind: 'host-not-allowed', endpoint: path });
       }
       if (opts.acceptErrorBody && body && typeof body === 'object') return body as T;
       if (res.status === 403) {

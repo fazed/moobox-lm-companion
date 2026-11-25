@@ -57,6 +57,25 @@ export function needsRuntimePermission(baseUrl: string): boolean {
   return !(h === '127.0.0.1' || h === 'localhost');
 }
 
+/** Hint under the address field when the address uses a hostname (see hostCheckHint). */
+export const HOST_CHECK_HINT =
+  "If LoRA Manager refuses the connection with 'Host not allowed', add this hostname to LoRA Manager's allowed_hosts setting or use the IP address.";
+
+/**
+ * LoRA Manager's Host check always allows IP addresses, `localhost` and
+ * `*.localhost`; any other hostname must be in its `allowed_hosts` setting.
+ * Returns the hint for such an address, else null (also for invalid input).
+ */
+export function hostCheckHint(address: string): string | null {
+  const norm = normalizeBackendAddress(address);
+  if (!norm.ok) return null;
+  const host = new URL(norm.url).hostname.toLowerCase();
+  // IPv6 hostnames keep their brackets; WHATWG URL canonicalises IPv4 forms.
+  if (host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return null;
+  if (host === 'localhost' || host.endsWith('.localhost')) return null;
+  return HOST_CHECK_HINT;
+}
+
 /** Match pattern for permissions.request / contains (ports are not part of patterns). */
 export function originPattern(baseUrl: string): string {
   const url = new URL(baseUrl);
