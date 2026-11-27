@@ -21,6 +21,7 @@ import {
   kindFromMessage,
 } from '@/lib/error-kind';
 import { connectionStatusLine, describeFailure, statusIndicator } from '@/lib/popup-state';
+import { readSource } from './helpers/read-source';
 
 const BASE = 'http://comfy.lan:8188';
 const HOST_BODY = {
@@ -259,14 +260,10 @@ describe('settings page hint for hostnames', () => {
   });
 
   it('is wired under the address field as an accessible description', async () => {
-    // No @types/node in this project: load node:fs untyped (tests run in Node).
-    const fsName = 'node:fs';
-    const { readFileSync } = (await import(/* @vite-ignore */ fsName)) as { readFileSync(p: URL, enc: 'utf8'): string };
-    const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
-    const html = read('../src/entrypoints/options/index.html');
+    const html = await readSource('src/entrypoints/options/index.html');
     expect(html).toMatch(/<input id="address"[^>]*aria-describedby="[^"]*\bhost-hint\b/);
     expect(html).toMatch(/<p class="hint" id="host-hint" hidden><\/p>/);
-    const main = read('../src/entrypoints/options/main.ts');
+    const main = await readSource('src/entrypoints/options/main.ts');
     expect(main).toMatch(/hostCheckHint\(/);
   });
 });

@@ -10,6 +10,7 @@
  * navigation to the backend therefore goes through `openBackendLink`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { extractFunction, listSources, readSource } from './helpers/read-source';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { backendLinkHandler, linkActivation, openBackendLink, type LinkActivationEvent } from '@/lib/open-link';
 
@@ -128,27 +129,13 @@ describe('backendLinkHandler', () => {
 
 // --- static guards ------------------------------------------------------------
 
-// No @types/node in this project: load node:fs untyped (tests run in Node).
-type Fs = {
-  readFileSync(p: URL, enc: 'utf8'): string;
-  readdirSync(p: URL, o: { recursive: true }): string[];
-};
-async function fs(): Promise<Fs> {
-  const name = 'node:fs';
-  return (await import(/* @vite-ignore */ name)) as Fs;
-}
-const SRC = new URL('../src/', import.meta.url);
-
 describe('static guard: backend navigations go through openBackendLink', () => {
   it('no window.open, location assignment or direct tabs.create/update outside the helper', async () => {
-    const { readFileSync, readdirSync } = await fs();
-    const files = readdirSync(SRC, { recursive: true })
-      .map((f) => f.replace(/\\/g, '/'))
-      .filter((f) => /\.(ts|html)$/.test(f) && f !== 'lib/open-link.ts');
+    const files = (await listSources()).filter((f) => /\.(ts|html)$/.test(f) && f !== 'lib/open-link.ts');
     expect(files.length).toBeGreaterThan(10);
     const offenders: string[] = [];
     for (const f of files) {
-      readFileSync(new URL(f, SRC), 'utf8')
+      (await readSource(`src/${f}`))
         .split('\n')
         .forEach((line, i) => {
           if (/^\s*(\/\*|\*|\/\/)/.test(line)) return; // comments
@@ -165,11 +152,10 @@ describe('static guard: backend navigations go through openBackendLink', () => {
   });
 
   it('target="_blank" is only used for Civitai links', async () => {
-    const { readFileSync, readdirSync } = await fs();
     const offenders: string[] = [];
-    for (const f of readdirSync(SRC, { recursive: true }).map((x) => x.replace(/\\/g, '/'))) {
+    for (const f of await listSources()) {
       if (!/\.(ts|html)$/.test(f)) continue;
-      readFileSync(new URL(f, SRC), 'utf8')
+      (await readSource(`src/${f}`))
         .split('\n')
         .forEach((line, i) => {
           if (/target\s*[:=]\s*['"]_blank['"]/.test(line) && !/civitai/i.test(line)) offenders.push(`${f}:${i + 1}: ${line.trim()}`);
@@ -179,9 +165,8 @@ describe('static guard: backend navigations go through openBackendLink', () => {
   });
 
   it('popup LoRA Manager links keep their href and intercept click + auxclick', async () => {
-    const { readFileSync } = await fs();
-    const main = readFileSync(new URL('entrypoints/popup/main.ts', SRC), 'utf8');
-    const fn = main.match(/function lmLink\([\s\S]*?\n}\n/)?.[0] ?? '';
+    const main = await readSource('src/entrypoints/popup/main.ts');
+    const fn = extractFunction(main, 'lmLink');
     expect(fn).toMatch(/h\('a', \{[^}]*\bhref\b/);
     expect(fn).toMatch(/onclick: \w+/);
     expect(fn).toMatch(/onauxclick: \w+/);
@@ -190,9 +175,8 @@ describe('static guard: backend navigations go through openBackendLink', () => {
   });
 
   it('options page and background open LoRA Manager via the helper', async () => {
-    const { readFileSync } = await fs();
-    for (const f of ['entrypoints/options/main.ts', 'background/lm-ui.ts']) {
-      expect(readFileSync(new URL(f, SRC), 'utf8'), f).toMatch(/openBackendLink\(/);
+    for (const f of ['src/entrypoints/options/main.ts', 'src/background/lm-ui.ts']) {
+      expect(await readSource(f), f).toMatch(/openBackendLink\(/);
     }
   });
 });
