@@ -23,7 +23,7 @@ async function changelog(): Promise<string> {
 function releasedEntries(text: string): Entry[] {
   return [...text.matchAll(/^## \[([^\]]+)\](?: - (\S+))?\s*$/gm)]
     .filter((m) => m[1] !== 'Unreleased')
-    .map((m) => ({ version: m[1], date: m[2] ?? '' }));
+    .map((m) => ({ version: m[1] ?? '', date: m[2] ?? '' }));
 }
 
 /** Compare two release versions (major.minor.patch; pre-release ranks lower). */
@@ -58,7 +58,7 @@ describe('versioning', () => {
   it('package.json version equals the newest CHANGELOG.md entry', async () => {
     const entries = releasedEntries(await changelog());
     expect(entries.length).toBeGreaterThan(0);
-    expect(entries[0].version).toBe(await packageVersion());
+    expect(entries[0]?.version).toBe(await packageVersion());
   });
 
   it('every CHANGELOG.md entry is SemVer with an ISO date', async () => {
@@ -70,9 +70,10 @@ describe('versioning', () => {
 
   it('CHANGELOG.md entries are in strictly descending order (versions and dates)', async () => {
     const entries = releasedEntries(await changelog());
-    for (let i = 1; i < entries.length; i++) {
-      expect(compareSemver(entries[i - 1].version, entries[i].version), `${entries[i - 1].version} > ${entries[i].version}`).toBeGreaterThan(0);
-      expect(entries[i - 1].date >= entries[i].date, `${entries[i - 1].date} >= ${entries[i].date}`).toBe(true);
+    for (const [i, newer] of entries.slice(0, -1).entries()) {
+      const older = entries[i + 1]!;
+      expect(compareSemver(newer.version, older.version), `${newer.version} > ${older.version}`).toBeGreaterThan(0);
+      expect(newer.date >= older.date, `${newer.date} >= ${older.date}`).toBe(true);
     }
   });
 
