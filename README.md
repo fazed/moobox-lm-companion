@@ -156,6 +156,7 @@ hostname.
 ## Requirements
 
 - [Bun](https://bun.sh) (used for installing, building and testing; no Node/npm needed).
+- A Chromium-based browser (Chrome / Edge) or Firefox 140+.
 - ComfyUI with `comfyui-lora-manager` from the fork (branch `main`; checked
   against commit `1292409f`). What the extension needs from it:
 
@@ -176,8 +177,9 @@ bun install            # also runs `wxt prepare`
 bun run build          # Chrome  -> .output/chrome-mv3
 bun run build:firefox  # Firefox -> .output/firefox-mv3
 bun run zip            # Chrome zip   (.output/*.zip)
-bun run zip:firefox    # Firefox zip
+bun run zip:firefox    # Firefox zip + sources zip
 bun run test           # unit tests (vitest)
+bun run check:release  # pre-upload check (versions, Firefox manifest, zip names)
 ```
 
 Develop with hot reload: `bun run dev` (Chrome) or `bun run dev:firefox`.
@@ -188,13 +190,150 @@ Develop with hot reload: `bun run dev` (Chrome) or `bun run dev:firefox`.
 1. Open `chrome://extensions` and enable *Developer mode*.
 2. *Load unpacked* → select `.output/chrome-mv3`.
 
-**Firefox** (128+)
+**Firefox** (140+), temporary (development)
 1. Open `about:debugging#/runtime/this-firefox`.
 2. *Load Temporary Add-on…* → select `.output/firefox-mv3/manifest.json`.
-   (Temporary: disappears on restart. Permanent install works with Firefox
-   Developer Edition/Nightly using `xpinstall.signatures.required=false` and the zip.)
+   (Temporary: disappears on restart. For a permanent install in regular
+   Firefox see [Install in Firefox permanently (signed
+   XPI)](#install-in-firefox-permanently-signed-xpi). Firefox Developer
+   Edition/Nightly can also install the unsigned zip with
+   `xpinstall.signatures.required=false`.)
 3. Firefox does not always grant host permissions automatically: open the
    extension settings and click *Grant permission* if needed.
+
+## Install in Firefox permanently (signed XPI)
+
+Regular Firefox (release and ESR) only installs add-ons signed by Mozilla.
+This extension is signed through addons.mozilla.org (AMO) as an **unlisted**
+add-on ("On your own" / self-distribution): Mozilla signs the file, but the
+add-on is not listed or searchable on AMO. You upload each release by hand
+and install the signed `.xpi` yourself.
+
+Facts that shape the steps below:
+
+- **Firefox 140 or newer.** The manifest declares
+  `data_collection_permissions` (required for new AMO submissions since
+  2025-11-03; this extension collects nothing, so it declares `none`), and
+  Firefox supports that key from 140 on. `strict_min_version` is therefore
+  `140.0`.
+- **Add-on id** `lm-civitai-private@local` (in `config/manifest.ts`). It must
+  stay the same forever: Firefox and AMO identify the add-on by it, so a new
+  id would be a new add-on (no upgrade, settings lost).
+- **Every upload needs a new version number.** AMO accepts a version number
+  only once per add-on, also when that upload was rejected or deleted. Bump
+  the version (see [Versions and releases](#versions-and-releases)) before
+  each upload.
+- **The sources zip is required.** The build bundles and minifies the code,
+  so Mozilla needs the source code and build instructions
+  ([Build instructions for Mozilla reviewers](#build-instructions-for-mozilla-reviewers)).
+- **No automatic updates.** The repository is private, so there is no public
+  HTTPS address for an update manifest (`update_url`). Upgrades are manual:
+  install the newer signed `.xpi` over the old one.
+
+### First install
+
+1. **Prerequisites**: Bun (see [Requirements](#requirements)), this
+   repository with a clean checkout of the release commit, and Firefox 140+.
+2. **Mozilla account**: open <https://addons.mozilla.org/developers/>, sign
+   in or create a Mozilla account, and accept the developer agreement when
+   asked. (Do this yourself; never give the account or API keys to a script
+   or an agent.)
+3. **Build the upload files**:
+
+   ```bash
+   bun install --frozen-lockfile
+   bun run build && bun run build:firefox && bun run zip && bun run zip:firefox
+   bun run check:release
+   ```
+
+   `check:release` must print *ready for AMO*. The files for Mozilla are:
+   - `.output/lora-manager-browser-extension-X.Y.Z-firefox.zip` (the add-on)
+   - `.output/lora-manager-browser-extension-X.Y.Z-sources.zip` (the source code)
+4. **Submit**: in the Developer Hub click *Submit a New Add-on*. On *How to
+   Distribute this Version* choose **On your own** and click *Continue*.
+5. **Upload**: click *Select a file*, pick the `-firefox.zip`, and wait for
+   the validator. Errors block the upload; warnings do not. A warning about
+   Firefox for Android is expected (the extension targets desktop Firefox).
+   Select the platform (Firefox desktop) and click *Continue*.
+6. **Source code**: when asked whether you need to submit source code,
+   answer **Yes**, click *Browse* and upload the `-sources.zip`. If there is a
+   field for notes to the reviewer, paste the short version of the build
+   instructions:
+
+   ```
+   Built with Bun 1.4.4 (https://bun.sh) on Windows 11; also builds on Linux/macOS.
+   unzip the sources, then:
+     bun install --frozen-lockfile
+     bun run zip:firefox
+   The add-on is .output/firefox-mv3/ (zipped as
+   .output/lora-manager-browser-extension-X.Y.Z-firefox.zip).
+   Full instructions: README.md, section "Build instructions for Mozilla reviewers".
+   ```
+
+   Click *Continue* and finish any remaining fields.
+7. **Wait for signing**: the page shows *Version Signature Pending*; click
+   *Go to My Submissions*. Mozilla emails you when the file is signed
+   (usually minutes, up to 24 hours; longer if picked for manual review).
+8. **Download the signed `.xpi`**: open the link in the email, or open the
+   add-on under *My Add-ons* in the Developer Hub. Under the latest version
+   click *View All* (the *Manage Status & Versions* page), pick the version,
+   and right-click its file link → *Save Link As…*. The file name ends in
+   `.xpi`. Do not commit it to git.
+9. **Install**: in Firefox open `about:addons`, click the gear icon →
+   *Install Add-on From File…*, and pick the `.xpi` (or drag the `.xpi` onto
+   a Firefox window). Confirm the permission prompt (it says no data is
+   collected). If a temporary copy from `about:debugging` is loaded, remove it
+   or restart Firefox first, and check the settings afterwards: settings from
+   a temporary load may not carry over.
+10. **Grant permissions**: open the extension settings and click *Grant
+    permission* if the backend address needs it (as for the temporary load).
+11. **Verify it is permanent**: restart Firefox. The extension is still listed
+    in `about:addons` (not under `about:debugging` temporary extensions), its
+    toolbar button works, and the settings page shows the expected version.
+
+### Upgrading to a new version
+
+1. Make the release as described in [Versions and releases](#versions-and-releases)
+   (new version number, changelog entry, tests, build, zips, `check:release`).
+2. In the Developer Hub open the add-on and choose *Upload New Version* (not
+   *Submit a New Add-on*: a new add-on with the same id is refused). Upload
+   the new `-firefox.zip`, answer the source-code question with the new
+   `-sources.zip`, and wait for signing as in steps 5-8 above.
+3. Install the new signed `.xpi` the same way (step 9). Firefox upgrades the
+   installed add-on in place because the id is the same; the settings
+   (stored with `browser.storage`) are kept. The version on the settings page
+   shows the new number.
+
+Optional: attach the signed `.xpi` to a GitHub Release for the tag
+(`vX.Y.Z`) so it can be downloaded again later.
+
+## Build instructions for Mozilla reviewers
+
+The submitted add-on is built from the sources zip with open-source tools
+only. No remote code is loaded at runtime, there are no analytics or
+telemetry. The extension's own requests go only to the LoRA Manager backend
+address the user configures (default `http://127.0.0.1:8188`); its content
+script runs on civitai.com, civitai.red and civitai.green pages.
+
+- **Environment**: any OS that runs Bun (built here on Windows 11; Linux and
+  macOS work the same way). Node.js and npm are not needed.
+- **Tools**: [Bun](https://bun.sh) 1.4.4 (`bun --version`). Install it with
+  `curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.4"` (Linux/macOS) or
+  see <https://bun.sh/docs/installation>. Dependencies (WXT 0.21, TypeScript,
+  Vite) come from `bun.lock`.
+- **Steps** (in the unpacked sources zip):
+
+  ```bash
+  bun install --frozen-lockfile   # exact versions from bun.lock; also runs `wxt prepare`
+  bun run zip:firefox             # type-check, build and zip for Firefox (MV3)
+  ```
+
+- **Output**: the unpacked add-on is `.output/firefox-mv3/`, the zip is
+  `.output/lora-manager-browser-extension-X.Y.Z-firefox.zip` (X.Y.Z is the
+  version in `package.json`). `bun run build:firefox` builds only the folder.
+- **Source layout**: `src/` (extension code), `config/manifest.ts` (manifest
+  fields), `wxt.config.ts` (WXT build config). The code is bundled and
+  minified by WXT/Vite; there is no obfuscation.
 
 ## Configure
 
@@ -267,7 +406,17 @@ lists it on the extension card, and Firefox shows it in
    (`lora-manager-browser-extension-X.Y.Z-chrome.zip`,
    `lora-manager-browser-extension-X.Y.Z-firefox.zip` and
    `lora-manager-browser-extension-X.Y.Z-sources.zip`).
-7. Push the commit and the tag: `git push && git push origin vX.Y.Z`.
+7. `bun run check:release`: it must print *ready for AMO* (package.json
+   equals the newest changelog entry, both manifests carry the version, the
+   Firefox manifest keeps the add-on id, `data_collection_permissions` and
+   `strict_min_version` 140+, and the three zips exist).
+8. Push the commit and the tag: `git push && git push origin vX.Y.Z`.
+9. Firefox signing: upload the `-firefox.zip` and the `-sources.zip` from
+   step 6 to AMO as a new version of the unlisted add-on, download the signed
+   `.xpi` and install it (see [Upgrading to a new
+   version](#upgrading-to-a-new-version)). AMO never accepts the same version
+   number twice, so a rejected upload needs a new patch release. Do not
+   commit the `.xpi`; optionally attach it to the GitHub Release for the tag.
 
 Between releases, note every user-visible change under `## [Unreleased]` in
 the same commit as the change.
@@ -348,5 +497,7 @@ src/
   background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (/lm-ui/ probe, open in LoRA Manager)
   content/        model panel, card badges, styles
   entrypoints/    background, civitai.content, popup/, options/
-tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency)
+config/manifest.ts  manifest fields (permissions, Firefox add-on id, data consent, minimum Firefox version)
+scripts/          check-release (bun run check:release) and its pure checks
+tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency, manifest fields, release checks)
 ```

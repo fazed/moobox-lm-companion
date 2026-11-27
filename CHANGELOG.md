@@ -9,6 +9,33 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+### Added
+
+- Permanent install in regular Firefox: the extension can be signed by
+  Mozilla as an unlisted (self-distributed) add-on on addons.mozilla.org. The
+  README describes the upload, the source-code submission, downloading the
+  signed `.xpi`, installing it and upgrading it, plus build instructions for
+  Mozilla reviewers.
+- `bun run check:release` checks a release before the AMO upload:
+  `package.json` against the newest changelog entry, the version in both
+  built manifests, the Firefox add-on id, `data_collection_permissions`,
+  `strict_min_version` and the zip file names.
+
+### Changed
+
+- Firefox 140 or newer is required (`strict_min_version` 140.0, was 128.0):
+  the first Firefox with built-in data collection consent, which AMO requires
+  for new add-ons. The add-on id (`lm-civitai-private@local`) is unchanged.
+  No automatic updates (`update_url`): the repository is private, so
+  upgrades are manual.
+
+### Internal
+
+- Manifest fields moved to `config/manifest.ts`; tests pin the Firefox add-on
+  id, `data_collection_permissions`, the minimum version, that WXT takes the
+  version from `package.json`, and that the Chrome manifest has no
+  `browser_specific_settings`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
