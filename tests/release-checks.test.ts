@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { expectedZipNames, newestChangelogVersion, releaseProblems, type ReleaseInput } from '../scripts/release-checks';
 import { readSource } from './helpers/read-source';
 
-const NAME = 'lora-manager-browser-extension';
+const NAME = 'moobox-lm';
 const CHANGELOG = '# Changelog\n\n## [Unreleased]\n\n## [1.2.3] - 2026-12-01\n\n### Added\n\n- x\n\n## [1.2.2] - 2026-11-01\n';
 
 function firefoxManifest(over: Record<string, unknown> = {}, gecko: Record<string, unknown> = {}) {
@@ -54,11 +54,11 @@ describe('newestChangelogVersion', () => {
 });
 
 describe('expectedZipNames', () => {
-  it('names the Chrome, Firefox and sources zips with the version (WXT defaults)', () => {
+  it('names the Chrome, Firefox and sources zips with the version (wxt.config.ts zip templates)', () => {
     expect(expectedZipNames(NAME, '1.2.3')).toEqual([
-      'lora-manager-browser-extension-1.2.3-chrome.zip',
-      'lora-manager-browser-extension-1.2.3-firefox.zip',
-      'lora-manager-browser-extension-1.2.3-sources.zip',
+      'moobox-lm-1.2.3-chrome.zip',
+      'moobox-lm-1.2.3-firefox.zip',
+      'moobox-lm-1.2.3-sources.zip',
     ]);
   });
 });
@@ -110,7 +110,7 @@ describe('releaseProblems', () => {
   });
 
   it('reports each missing zip by file name', () => {
-    const outputFiles = ['lora-manager-browser-extension-1.2.2-firefox.zip', 'chrome-mv3', 'firefox-mv3'];
+    const outputFiles = ['moobox-lm-1.2.2-firefox.zip', 'chrome-mv3', 'firefox-mv3'];
     const problems = releaseProblems(good({ outputFiles }));
     for (const zip of expectedZipNames(NAME, '1.2.3')) expect(problems.some((p) => p.includes(zip)), zip).toBe(true);
   });
