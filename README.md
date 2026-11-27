@@ -253,6 +253,7 @@ The popup and the settings page say which kind of failure occurred:
 | *Civitai is rate limiting LoRA Manager (HTTP 429)* | Civitai's rate limit; wait a minute. The queue worker continues on its own after the cooldown. |
 | *This LoRA Manager version doesn't support …* | HTTP 404: the endpoint is missing (e.g. the download queue needs the fork build). |
 | *LoRA Manager sent an unexpected response* | Not JSON or an unexpected shape; is the address really ComfyUI with LoRA Manager? |
+| 403 (empty page) when opening a LoRA Manager page | ComfyUI's own origin check rejects navigations with `Sec-Fetch-Site: cross-site`, which Chrome sends for a link followed from an extension page or from civitai.com. Use the extension's links and buttons (they open the tab through the browser, not as a cross-site navigation) or type the URL. Right-click > *Open link in new tab* on a popup link bypasses that and can still 403. See below. |
 
 - **HTTP 403**: ComfyUI's origin check rejected the request. That check
   rejects *any* request (GET included) with `Sec-Fetch-Site: cross-site` or with
@@ -262,6 +263,21 @@ The popup and the settings page say which kind of failure occurred:
   If you still get a 403 (e.g. in Firefox), start ComfyUI with
   `--enable-cors-header`; that disables the origin check (the value only sets
   the `Access-Control-Allow-Origin` header).
+- **HTTP 403 when opening a LoRA Manager page** (e.g. `/lm-ui/loras` from
+  the popup): the same ComfyUI origin check, on a page navigation. In
+  Chrome-based browsers following a link from an extension page or from
+  civitai.com to `http://127.0.0.1:…` is a `Sec-Fetch-Site: cross-site`
+  navigation, while a typed URL is `none`, which is why typing the same
+  address works. The extension opens every LoRA Manager page through
+  `browser.tabs.create` (click, Enter, ctrl/cmd-click and middle click on
+  the popup links, the settings page buttons, *Open in LoRA Manager* on the
+  model panel), which the browser treats as its own navigation.
+  Right-click > *Open link in new tab* on a popup link cannot be
+  intercepted and can still get the 403; click the link instead or type
+  the URL. Starting ComfyUI with `--enable-cors-header` replaces the origin
+  check with a CORS header middleware (ComfyUI's `server.py` installs one
+  or the other), so it also removes this 403, at the cost of the
+  cross-site protection.
 - **HTTP 403 `csrf_blocked`** (*LoRA Manager blocked the request as
   cross-site*): LoRA Manager's request guard rejected a state-changing GET
   (download, queue or history action; see *Request guard* above). The
