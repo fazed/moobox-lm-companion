@@ -9,6 +9,8 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 ### Added
 
 - The settings page shows the installed extension version under its heading,
@@ -87,5 +89,6 @@ ComfyUI LoRA Manager backend (fork with a server-side download queue).
 - English user interface throughout.
 - Unit tests (vitest) and Bun-based builds for Chrome and Firefox.
 
-[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fazed/lora-manager-browser-extension/releases/tag/v0.1.0
