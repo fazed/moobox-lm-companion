@@ -1,0 +1,91 @@
+# Changelog
+
+All notable changes to this extension are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+(0.x phase: new user-visible behaviour is a minor bump, fixes, docs and tests
+only are a patch bump). See *Versions and releases* in the README.
+
+## [Unreleased]
+
+### Added
+
+- The settings page shows the installed extension version under its heading,
+  and the popup shows it next to *All settings*; both read it from the
+  manifest.
+- Popup and settings page recognise LoRA Manager's request guard (HTTP 403
+  `csrf_blocked`) and show *LoRA Manager blocked the request as cross-site*;
+  a guarded action fails once without retries or fallback routes, and a
+  multi-version *Download* stops after the first rejection.
+- Popup and settings page recognise LoRA Manager's Host check (HTTP 403
+  `host_not_allowed`) and show *LoRA Manager refuses this hostname (Host not
+  allowed)*, handled like `csrf_blocked`. The settings page shows a hint under
+  the address field when the address uses a hostname (`allowed_hosts` /
+  `LORA_MANAGER_ALLOWED_HOSTS`).
+
+### Fixed
+
+- LoRA Manager links in the popup, the settings page buttons and *Open in
+  LoRA Manager* in the model panel no longer get HTTP 403 from ComfyUI's
+  origin check in Chrome-based browsers: they open through
+  `browser.tabs.create` instead of a cross-site link navigation.
+
+### Internal
+
+- Version tracking: this changelog, a SemVer policy and a release checklist
+  in the README; tests keep `package.json` and this file in sync.
+- Static source tests read files with normalised line endings, so they pass
+  on CRLF checkouts (`core.autocrlf=true`).
+- Tests pin that no request carries a custom header (no CORS preflight).
+- README: request guard and Host check sections, troubleshooting rows for
+  `csrf_blocked`, `host_not_allowed` and the 403 when opening a LoRA Manager
+  page.
+
+## [0.1.0] - 2026-11-21
+
+First complete build: a private Chrome MV3 and Firefox MV3 extension (WXT +
+TypeScript) that connects civitai.com, civitai.red and civitai.green to the
+ComfyUI LoRA Manager backend (fork with a server-side download queue).
+
+### Added
+
+- Backend queue integration: the extension adds downloads to LoRA Manager's
+  queue and shows and controls them; the backend's queue worker starts them,
+  also with the browser closed. A banner says when the backend has no queue
+  worker or its worker loop is not running.
+- Popup with active downloads (progress), waiting queue and history:
+  pause, resume, cancel, remove, move to top or end, retry, clear, and
+  *Pause queue* / *Resume queue*; badge counter on the toolbar icon; a stats
+  line with active downloads against the worker's limit; notices for a paused
+  queue and Civitai's rate-limit cooldown. Video previews show a still frame,
+  with a placeholder for missing thumbnails.
+- The popup always renders: *Connecting…*, the queue, or a notice naming the
+  failure (no connection, background service not responding, 403 origin
+  check, HTTP 5xx, missing endpoint, unexpected response, HTTP 429 rate
+  limit) with the address, *Retry* and *Open settings*. On sites other than
+  Civitai it notes that the page is not supported (via `activeTab`).
+- Model page panel inline in Civitai's sidebar, styled like Civitai's own
+  cards: a version checklist (several versions at once; hidden for
+  single-version models), one *Download* button that appends to the queue in
+  one batch, per-version status (In library, Previously downloaded, Queued,
+  Downloading), version list read from the page and cached
+  (stale-while-revalidate, waits for `retryAfter` on HTTP 429), and a floating
+  fallback when no sidebar anchor is found.
+- Status badges and a `+ LM` button on model cards; optionally hide cards
+  already in the library (Ctrl+Shift+H).
+- Optional hiding of Civitai's *Create* button on model pages.
+- Links to LoRA Manager's web UI (*Library*, *LM settings*, *Organize*,
+  *Downloads page*, *Open in LoRA Manager* in the model panel) with a
+  *LoRA Manager interface* setting: Automatic (default), Modern (`/lm-ui/`)
+  or Classic (`/loras`), detected with a read-only `GET /lm-ui/` probe.
+- Settings page: backend address (port, `host:port` or URL, with presets for
+  8188 and ComfyUI Desktop's 8000), *Test connection*, runtime host
+  permission for non-local addresses, Civitai page options, and a *Domain for
+  links in the popup* override (automatic, civitai.com, .red or .green).
+  Popup quick toggles for the Civitai page options.
+- English user interface throughout.
+- Unit tests (vitest) and Bun-based builds for Chrome and Firefox.
+
+[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/fazed/lora-manager-browser-extension/releases/tag/v0.1.0

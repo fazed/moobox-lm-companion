@@ -230,6 +230,48 @@ Open the settings (gear icon in the popup):
 
   Links only open tabs; no extra permission is needed.
 
+## Versions and releases
+
+The version lives in `package.json`; WXT copies it into the `version` field of
+both manifests (Chrome and Firefox) at build time, and the zip file names carry
+it. Changes are recorded in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog,
+newest first). Tests keep the two in sync: `package.json` must be valid SemVer
+and equal the newest released entry in the changelog, entries must be in
+strictly descending order, and `src/` must not hard-code a version.
+
+**Policy**: [Semantic Versioning](https://semver.org), currently in the 0.x
+phase. New user-visible behaviour (a feature, a new message, a new setting) is
+a minor bump (0.2.0 → 0.3.0); fixes, docs and tests only are a patch bump
+(0.2.0 → 0.2.1). Keep `version` numeric (`x.y.z`): Chrome accepts only one to
+four dot-separated integers.
+
+**Where the version is shown**: under the heading of the settings page and
+next to *All settings* in the popup (both read it from the manifest at
+runtime). The browser also shows it: `chrome://extensions` (Chrome / Edge)
+lists it on the extension card, and Firefox shows it in
+`about:debugging#/runtime/this-firefox` and `about:addons`.
+
+**Release checklist** (maintainers and agents):
+
+1. Move the entries under `## [Unreleased]` in `CHANGELOG.md` into a new
+   `## [X.Y.Z] - YYYY-MM-DD` section (keep an empty `[Unreleased]` on top)
+   and update the compare links at the bottom.
+2. Set `"version": "X.Y.Z"` in `package.json`.
+3. `bun run test && bun run build && bun run build:firefox`; check that
+   `.output/chrome-mv3/manifest.json` and `.output/firefox-mv3/manifest.json`
+   show the new version.
+4. Commit both files as `chore(release): vX.Y.Z`.
+5. Tag that commit: `git tag -a vX.Y.Z -m "vX.Y.Z"` (annotated).
+6. `bun run zip && bun run zip:firefox`; the zips in `.output/` are named
+   with the version
+   (`lora-manager-browser-extension-X.Y.Z-chrome.zip`,
+   `lora-manager-browser-extension-X.Y.Z-firefox.zip` and
+   `lora-manager-browser-extension-X.Y.Z-sources.zip`).
+7. Push the commit and the tag: `git push && git push origin vX.Y.Z`.
+
+Between releases, note every user-visible change under `## [Unreleased]` in
+the same commit as the change.
+
 ## Permissions
 
 - `storage`, `alarms`; host access to `127.0.0.1` / `localhost` (any port).
@@ -302,9 +344,9 @@ The popup and the settings page say which kind of failure occurred:
 
 ```
 src/
-  lib/            api client, error classification, address normalization, URL parsing, Civitai origin, LM links, formatting, settings, messages, popup state machine, timeouts, sidebar anchor, types
+  lib/            api client, error classification, address normalization, URL parsing, Civitai origin, LM links, formatting, settings, messages, popup state machine, timeouts, sidebar anchor, extension version, types
   background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (/lm-ui/ probe, open in LoRA Manager)
   content/        model panel, card badges, styles
   entrypoints/    background, civitai.content, popup/, options/
-tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links)
+tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency)
 ```
