@@ -23,6 +23,12 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ### Changed
 
+- Renamed to **MooBox LM** (was *LM Civitai (private)*), with a new toolbar
+  icon and logo: a box whose lid rises into two horns, white on the LoRA
+  Manager default accent. The popup header and the settings page show the
+  logo; the toolbar tooltip reads *MooBox LM: LoRA Manager downloads*. The
+  zips are now named `moobox-lm-X.Y.Z-chrome.zip`, `-firefox.zip` and
+  `-sources.zip`. The Firefox add-on id is unchanged.
 - Firefox 140 or newer is required (`strict_min_version` 140.0, was 128.0):
   the first Firefox with built-in data collection consent, which AMO requires
   for new add-ons. The add-on id (`lm-civitai-private@local`) is unchanged.
@@ -31,6 +37,10 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ### Internal
 
+- `bun run icons` regenerates `assets/logo-mark.svg`, `assets/logo-tile.svg`
+  and `public/icon/*.png` from `src/lib/logo.ts` with a dependency-free
+  rasterizer; tests pin the name, the logo files, the icon sizes and the zip
+  names.
 - Manifest fields moved to `config/manifest.ts`; tests pin the Firefox add-on
   id, `data_collection_permissions`, the minimum version, that WXT takes the
   version from `package.json`, and that the Chrome manifest has no

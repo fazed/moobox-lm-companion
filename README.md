@@ -1,7 +1,9 @@
-# LM Civitai (private)
+# MooBox LM
 
-Private browser extension (Chrome MV3 + Firefox MV3) that connects Civitai to the
+MooBox LM — private companion extension for LoRA Manager (Civitai). A
+browser extension (Chrome MV3 + Firefox MV3) that connects Civitai to the
 [ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) backend.
+Versions up to 0.2.0 were named *LM Civitai*; the Firefox add-on id is unchanged.
 A small alternative to the official "LM Civitai Extension", without license,
 trial or analytics.
 
@@ -180,6 +182,7 @@ bun run zip            # Chrome zip   (.output/*.zip)
 bun run zip:firefox    # Firefox zip + sources zip
 bun run test           # unit tests (vitest)
 bun run check:release  # pre-upload check (versions, Firefox manifest, zip names)
+bun run icons          # regenerate the logo SVGs and icon PNGs (see Branding)
 ```
 
 Develop with hot reload: `bun run dev` (Chrome) or `bun run dev:firefox`.
@@ -247,8 +250,8 @@ Facts that shape the steps below:
    ```
 
    `check:release` must print *ready for AMO*. The files for Mozilla are:
-   - `.output/lora-manager-browser-extension-X.Y.Z-firefox.zip` (the add-on)
-   - `.output/lora-manager-browser-extension-X.Y.Z-sources.zip` (the source code)
+   - `.output/moobox-lm-X.Y.Z-firefox.zip` (the add-on)
+   - `.output/moobox-lm-X.Y.Z-sources.zip` (the source code)
 4. **Submit**: in the Developer Hub click *Submit a New Add-on*. On *How to
    Distribute this Version* choose **On your own** and click *Continue*.
 5. **Upload**: click *Select a file*, pick the `-firefox.zip`, and wait for
@@ -266,7 +269,7 @@ Facts that shape the steps below:
      bun install --frozen-lockfile
      bun run zip:firefox
    The add-on is .output/firefox-mv3/ (zipped as
-   .output/lora-manager-browser-extension-X.Y.Z-firefox.zip).
+   .output/moobox-lm-X.Y.Z-firefox.zip).
    Full instructions: README.md, section "Build instructions for Mozilla reviewers".
    ```
 
@@ -329,9 +332,9 @@ script runs on civitai.com, civitai.red and civitai.green pages.
   ```
 
 - **Output**: the unpacked add-on is `.output/firefox-mv3/`, the zip is
-  `.output/lora-manager-browser-extension-X.Y.Z-firefox.zip` (X.Y.Z is the
+  `.output/moobox-lm-X.Y.Z-firefox.zip` (X.Y.Z is the
   version in `package.json`). `bun run build:firefox` builds only the folder.
-- **Source layout**: `src/` (extension code), `config/manifest.ts` (manifest
+- **Source layout**: `src/` (extension code), `public/icon/` (icons), `config/manifest.ts` (manifest
   fields), `wxt.config.ts` (WXT build config). The code is bundled and
   minified by WXT/Vite; there is no obfuscation.
 
@@ -403,9 +406,9 @@ lists it on the extension card, and Firefox shows it in
 5. Tag that commit: `git tag -a vX.Y.Z -m "vX.Y.Z"` (annotated).
 6. `bun run zip && bun run zip:firefox`; the zips in `.output/` are named
    with the version
-   (`lora-manager-browser-extension-X.Y.Z-chrome.zip`,
-   `lora-manager-browser-extension-X.Y.Z-firefox.zip` and
-   `lora-manager-browser-extension-X.Y.Z-sources.zip`).
+   (`moobox-lm-X.Y.Z-chrome.zip`,
+   `moobox-lm-X.Y.Z-firefox.zip` and
+   `moobox-lm-X.Y.Z-sources.zip`).
 7. `bun run check:release`: it must print *ready for AMO* (package.json
    equals the newest changelog entry, both manifests carry the version, the
    Firefox manifest keeps the add-on id, `data_collection_permissions` and
@@ -420,6 +423,50 @@ lists it on the extension card, and Firefox shows it in
 
 Between releases, note every user-visible change under `## [Unreleased]` in
 the same commit as the change.
+
+## Branding
+
+**Name**: MooBox LM (manifest `name`, toolbar title, popup header, settings
+page). Short labels such as the `+ LM` card button stay. The Firefox add-on
+id `lm-civitai-private@local` keeps its old wording on purpose: changing it
+would make a new add-on.
+
+**Logo**: a box whose lid rises into two short horns. The notch between the
+horns draws an *M* (MooBox), the horns are the cow cue, and the gap under the
+lid makes it read as a box (a library you put models in). It is one flat
+shape in one colour, so it works on any accent, as a favicon and at 16 px.
+
+- `assets/logo-mark.svg`: the mark alone, `fill="currentColor"`, 32x32
+  `viewBox`, no size. Use it wherever the colour comes from the context
+  (for example LoRA Manager's header tile: `bg-accent` + `text-on-accent`).
+- `assets/logo-tile.svg`: the app tile, the mark in white at 62.5% (20 of 32
+  units, like the 20 px glyph in LoRA Manager's 32 px header tile) on a
+  rounded square with radius 6 of 32 in the default accent.
+- `public/icon/{16,32,48,96,128}.png`: the tile as extension icons
+  (`icons` and `action.default_icon` in both manifests).
+
+Geometry (32 grid): the lid spans x 4-28 and y 3.7-17.5, its horns curl out
+to about x 2 / 30; the notch bottoms out at (16, 13.2); the gap is y 17.5-20;
+the body is x 4-28, y 20-27.5, with 3.5-unit bottom corners. No part is
+thinner than 2 units. The path, for inlining in other projects:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor"><path d="M4 17.5V10.5C4 8.4 3.4 6.2 2.3 4.6Q1.8 3.7 2.9 3.9C5 4.4 6.4 5.8 7.2 7.7L16 13.2L24.8 7.7C25.6 5.8 27 4.4 29.1 3.9Q30.2 3.7 29.7 4.6C28.6 6.2 28 8.4 28 10.5V17.5ZM4 20H28V24Q28 27.5 24.5 27.5H7.5Q4 27.5 4 24Z"/></svg>
+```
+
+**Colours**: from the LoRA Manager modern UI's default theme
+(`ui/src/themes/default-light.css` in the LoRA Manager fork):
+`--lm-color-accent` `#4f46e5` for the tile, `--lm-color-on-accent`
+`#ffffff` for the mark, `--lm-radius-sm` (6 px on a 32 px tile) for the
+corners. Other themes change the accent; the mark follows `currentColor`.
+
+**Regenerate** after changing the mark or the colours in `src/lib/logo.ts`:
+`bun run icons` rewrites both SVGs and the PNGs (`scripts/make-icons.ts`,
+rasterized by the dependency-free `scripts/raster.ts`; no image library, so
+nothing native is needed). At 16 and 32 px the mark is drawn larger (80% of
+the tile) and pixel-snapped so the lid gap stays crisp. Commit the results;
+builds use the committed files. Tests check the PNG sizes and that the SVG
+files match `src/lib/logo.ts`.
 
 ## Permissions
 
@@ -493,11 +540,13 @@ The popup and the settings page say which kind of failure occurred:
 
 ```
 src/
-  lib/            api client, error classification, address normalization, URL parsing, Civitai origin, LM links, formatting, settings, messages, popup state machine, timeouts, sidebar anchor, extension version, types
+  lib/            logo, api client, error classification, address normalization, URL parsing, Civitai origin, LM links, formatting, settings, messages, popup state machine, timeouts, sidebar anchor, extension version, types
   background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (/lm-ui/ probe, open in LoRA Manager)
   content/        model panel, card badges, styles
   entrypoints/    background, civitai.content, popup/, options/
-config/manifest.ts  manifest fields (permissions, Firefox add-on id, data consent, minimum Firefox version)
-scripts/          check-release (bun run check:release) and its pure checks
-tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency, manifest fields, release checks)
+config/manifest.ts  manifest fields (name, icons, permissions, Firefox add-on id, data consent, minimum Firefox version, zip names)
+assets/           logo-mark.svg, logo-tile.svg (made by bun run icons)
+public/icon/      extension icons 16-128 px (made by bun run icons)
+scripts/          check-release (bun run check:release), make-icons + raster (bun run icons)
+tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency, manifest fields, release checks, branding)
 ```
