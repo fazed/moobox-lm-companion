@@ -15,6 +15,7 @@ import { send } from '@/lib/messages';
 import { openBackendLink } from '@/lib/open-link';
 import { connectionStatusLine, errorMessage, settle } from '@/lib/popup-state';
 import { DEFAULT_SETTINGS, getSettings, updateSettings, type Settings } from '@/lib/settings';
+import { extensionVersion } from '@/lib/version';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -135,6 +136,7 @@ function saveSetting(patch: Partial<Settings>): void {
  * waits for the backend: the connection check runs last, in the background.
  */
 async function init(): Promise<void> {
+  renderVersion();
   const presets = $<HTMLDivElement>('presets');
   for (const preset of PORT_PRESETS) {
     presets.append(h('button', { type: 'button', onclick: () => saveAddress(preset.value) }, preset.label));
@@ -189,6 +191,15 @@ async function init(): Promise<void> {
 
   void refreshPermissionRow(settings.backendUrl);
   void testConnection();
+}
+
+/** Small muted version line under the heading, read from the manifest. */
+function renderVersion(): void {
+  const el = $<HTMLParagraphElement>('ext-version');
+  const version = extensionVersion();
+  el.replaceChildren(h('span', { class: 'sr-only' }, 'Extension version '), version);
+  el.title = `Extension version ${version}`;
+  el.hidden = !version;
 }
 
 let lmUi: LmInterface = 'classic';

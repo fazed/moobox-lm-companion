@@ -27,6 +27,7 @@ import {
 import { getSettings, onSettingsChanged, updateSettings, type Settings } from '@/lib/settings';
 import { stillThumbnailUrl, thumbnailKind } from '@/lib/thumbnail';
 import type { HistoryItem, QueueItem } from '@/lib/types';
+import { extensionVersion } from '@/lib/version';
 
 const POLL_MS = 1500;
 /** The background health check itself times out after 4 s. */
@@ -367,10 +368,22 @@ function buildQuickSettings(): HTMLElement {
     quickInputs.set(key, input);
     return h('label', { class: 'check' }, input, label);
   });
+  // The extension version (from the manifest), small and muted next to "All settings".
+  const version = extensionVersion();
+  const versionTag = version
+    ? h('span', { class: 'version', id: 'ext-version', title: `Extension version ${version}` }, h('span', { class: 'sr-only' }, 'Extension version '), version)
+    : null;
   return h(
     'section',
     { class: 'quick', id: 'quick-settings' },
-    h('h2', {}, 'Civitai page options', h('span', { class: 'spacer' }), btn('All settings', 'Open the extension settings', openSettings, 'small')),
+    h(
+      'h2',
+      {},
+      'Civitai page options',
+      h('span', { class: 'spacer' }),
+      versionTag,
+      btn('All settings', 'Open the extension settings', openSettings, 'small'),
+    ),
     h('div', { class: 'quick-grid' }, ...rows),
   );
 }
