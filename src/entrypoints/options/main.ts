@@ -15,6 +15,7 @@ import { send } from '@/lib/messages';
 import { openBackendLink } from '@/lib/open-link';
 import { connectionStatusLine, errorMessage, settle } from '@/lib/popup-state';
 import { DEFAULT_SETTINGS, getSettings, updateSettings, type Settings } from '@/lib/settings';
+import { logoTile } from '@/lib/logo';
 import { extensionVersion } from '@/lib/version';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -136,6 +137,7 @@ function saveSetting(patch: Partial<Settings>): void {
  * waits for the backend: the connection check runs last, in the background.
  */
 async function init(): Promise<void> {
+  renderLogo();
   renderVersion();
   const presets = $<HTMLDivElement>('presets');
   for (const preset of PORT_PRESETS) {
@@ -191,6 +193,11 @@ async function init(): Promise<void> {
 
   void refreshPermissionRow(settings.backendUrl);
   void testConnection();
+}
+
+/** The logo tile in front of the heading (decorative). */
+function renderLogo(): void {
+  document.querySelector('h1')?.prepend(logoTile());
 }
 
 /** Small muted version line under the heading, read from the manifest. */

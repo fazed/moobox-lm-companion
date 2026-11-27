@@ -40,6 +40,11 @@ describe('product name', () => {
     }
   });
 
+  it('names the toolbar button (WXT takes action.default_title from the popup <title>)', async () => {
+    const html = await readSource('src/entrypoints/popup/index.html');
+    expect(html).toMatch(/<title>MooBox LM: LoRA Manager downloads<\/title>/);
+  });
+
   it('names the settings page', async () => {
     const html = await readSource('src/entrypoints/options/index.html');
     expect(html).toMatch(/<title>MooBox LM settings<\/title>/);

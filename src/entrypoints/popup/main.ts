@@ -27,6 +27,7 @@ import {
 import { getSettings, onSettingsChanged, updateSettings, type Settings } from '@/lib/settings';
 import { stillThumbnailUrl, thumbnailKind } from '@/lib/thumbnail';
 import type { HistoryItem, QueueItem } from '@/lib/types';
+import { logoTile } from '@/lib/logo';
 import { extensionVersion } from '@/lib/version';
 
 const POLL_MS = 1500;
@@ -231,8 +232,18 @@ function renderHeader(): HTMLElement {
   return h(
     'header',
     {},
-    h('span', { class: `dot ${dot.cls}`, title: dot.label }),
-    h('h1', {}, 'LoRA Manager', h('div', { class: 'addr', title: url }, url ? `${dot.label} · ${url}` : dot.label)),
+    logoTile(),
+    h(
+      'h1',
+      {},
+      'MooBox LM',
+      h(
+        'div',
+        { class: 'addr', title: url },
+        h('span', { class: `dot ${dot.cls}`, title: dot.label }),
+        url ? `${dot.label} · ${url}` : dot.label,
+      ),
+    ),
     links ? lmLink('Library', links.library, 'Library: open the LoRA library in LoRA Manager', `LoRA library (${where}).`) : null,
     links
       ? lmLink('LM ⚙', links.settings, 'LM settings: open the LoRA Manager settings', `LoRA Manager settings (${where}): ${settingsHint(lmUi)}`)

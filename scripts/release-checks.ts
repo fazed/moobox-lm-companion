@@ -5,7 +5,7 @@
 import { FIREFOX_MIN_VERSION, GECKO_ID } from '../config/manifest';
 
 export type ReleaseInput = {
-  /** package.json `name` (the zip file name prefix). */
+  /** The zip file name prefix (ZIP_PREFIX in config/manifest.ts). */
   name: string;
   /** package.json `version`. */
   packageVersion: string;
@@ -34,7 +34,7 @@ export function newestChangelogVersion(changelog: string): string | undefined {
   return undefined;
 }
 
-/** The zip names `wxt zip` / `wxt zip -b firefox` produce for a version. */
+/** The zip names `bun run zip` / `zip:firefox` produce for a version (wxt.config.ts templates). */
 export function expectedZipNames(name: string, version: string): string[] {
   return ['chrome', 'firefox', 'sources'].map((kind) => `${name}-${version}-${kind}.zip`);
 }

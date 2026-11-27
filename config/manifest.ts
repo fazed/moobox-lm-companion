@@ -19,6 +19,18 @@ export const GECKO_ID = 'lm-civitai-private@local';
  */
 export const FIREFOX_MIN_VERSION = '140.0';
 
+/** Product name (manifest `name`, page headings). */
+export const PRODUCT_NAME = 'MooBox LM';
+
+/** Extension icon sizes; files in public/icon/<size>.png (made by `bun run icons`). */
+export const ICON_SIZES = [16, 32, 48, 96, 128] as const;
+const ICONS = Object.fromEntries(ICON_SIZES.map((s) => [String(s), `icon/${s}.png`]));
+
+/** Zip file names (`bun run zip` / `zip:firefox`): moobox-lm-<version>-<browser>.zip. */
+export const ZIP_PREFIX = 'moobox-lm';
+export const ZIP_ARTIFACT_TEMPLATE = `${ZIP_PREFIX}-{{packageVersion}}-{{browser}}.zip`;
+export const ZIP_SOURCES_TEMPLATE = `${ZIP_PREFIX}-{{packageVersion}}-sources.zip`;
+
 // Loopback hosts are granted up front (any port). Other hosts are requested
 // at runtime from the options page via optional_host_permissions.
 const LOOPBACK_HOSTS = ['http://127.0.0.1/*', 'http://localhost/*'];
@@ -26,14 +38,15 @@ const LOOPBACK_HOSTS = ['http://127.0.0.1/*', 'http://localhost/*'];
 /** The manifest fields for one target browser (`chrome`, `firefox`, ...). */
 export function extensionManifest(browser: string) {
   return {
-    name: 'LM Civitai (private)',
-    description: 'Send Civitai models to the ComfyUI LoRA Manager download queue.',
+    name: PRODUCT_NAME,
+    description: 'Private companion for LoRA Manager: send Civitai models to the ComfyUI LoRA Manager download queue.',
+    icons: ICONS,
     // activeTab: the popup reads the active tab URL (supported-site notice)
     // without the broad `tabs` permission; granted when the toolbar button is clicked.
     permissions: ['storage', 'alarms', 'activeTab'],
     host_permissions: LOOPBACK_HOSTS,
     optional_host_permissions: ['http://*/*', 'https://*/*'],
-    action: { default_title: 'LoRA Manager downloads' },
+    action: { default_title: `${PRODUCT_NAME}: LoRA Manager downloads`, default_icon: ICONS },
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {

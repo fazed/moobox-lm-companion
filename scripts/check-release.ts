@@ -6,6 +6,7 @@
  * Firefox add-on id, data_collection_permissions, strict_min_version) and the
  * zip file names in .output/. Exits with code 1 when something is wrong.
  */
+import { ZIP_PREFIX } from '../config/manifest';
 import { expectedZipNames, releaseProblems } from './release-checks';
 
 // No @types/node in this project: load node:fs untyped (runs under Bun).
@@ -26,9 +27,9 @@ function readJson(path: string): unknown {
   return fs.existsSync(url) ? (JSON.parse(fs.readFileSync(url, 'utf8')) as unknown) : undefined;
 }
 
-const pkg = readJson('package.json') as { name: string; version: string };
+const pkg = readJson('package.json') as { version: string };
 const problems = releaseProblems({
-  name: pkg.name,
+  name: ZIP_PREFIX,
   packageVersion: pkg.version,
   changelog: fs.readFileSync(new URL('CHANGELOG.md', ROOT), 'utf8'),
   firefoxManifest: readJson('.output/firefox-mv3/manifest.json'),
@@ -42,4 +43,4 @@ if (problems.length > 0) {
   proc.exit(1);
 }
 console.log(`Release ${pkg.version} is ready for AMO:`);
-for (const zip of expectedZipNames(pkg.name, pkg.version)) console.log(`  .output/${zip}`);
+for (const zip of expectedZipNames(ZIP_PREFIX, pkg.version)) console.log(`  .output/${zip}`);

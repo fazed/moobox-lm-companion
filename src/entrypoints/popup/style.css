@@ -46,6 +46,19 @@ header h1 { font-size: 14px; margin: 0; flex: 1; }
 .dot.warn { background: var(--warn); }
 .dot.err { background: var(--err); }
 .addr { color: var(--muted); font-size: 11px; }
+.addr .dot { width: 8px; height: 8px; margin-right: 5px; }
+/* Logo tile: the MooBox LM mark on the LoRA Manager default accent (src/lib/logo.ts). */
+.logo-tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  background: #4f46e5;
+  color: #ffffff;
+}
+.logo-tile svg { width: 18px; height: 18px; display: block; }
 main { padding: 8px 12px 12px; }
 .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .toolbar .stats { color: var(--muted); font-size: 11px; margin-left: auto; }

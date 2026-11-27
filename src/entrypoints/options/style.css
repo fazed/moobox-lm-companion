@@ -1,6 +1,9 @@
 body { width: auto; max-height: none; }
 main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
-h1 { font-size: 18px; margin: 0 0 16px; }
+h1 { font-size: 18px; margin: 0 0 16px; display: flex; align-items: center; gap: 10px; }
+/* Same tile as the LoRA Manager UI header: 32 px, 6 px radius, 20 px mark. */
+h1 .logo-tile { width: 32px; height: 32px; border-radius: 6px; }
+h1 .logo-tile svg { width: 20px; height: 20px; }
 /* Version line directly under the heading (filled from the manifest). */
 h1:has(+ .version:not([hidden])) { margin-bottom: 2px; }
 .version { color: var(--muted); font-size: 12px; margin: 0 0 16px; }
