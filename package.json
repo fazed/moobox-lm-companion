@@ -13,6 +13,7 @@
     "zip:firefox": "tsc --noEmit && wxt zip -b firefox --mv3",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check:release": "bun scripts/check-release.ts",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
