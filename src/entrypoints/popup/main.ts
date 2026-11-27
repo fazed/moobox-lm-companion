@@ -11,6 +11,7 @@ import { h } from '@/lib/dom';
 import { lmLinks, organizeHint, settingsHint, type LmInterface } from '@/lib/lm-links';
 import { formatAgo, formatBytes, statusLabel } from '@/lib/format';
 import { send, type QueueAction, type QueueSnapshot } from '@/lib/messages';
+import { backendLinkHandler } from '@/lib/open-link';
 import { loadOrigins, type OriginState } from '@/lib/origin-store';
 import { classifyError } from '@/lib/error-kind';
 import {
@@ -88,8 +89,9 @@ function thumb(raw: string | null | undefined): Node {
 
 function titleOf(item: { model_name: string; version_name: string; model_id: number | null; model_version_id: number | null }): Node {
   const text = item.model_name || `Model ${item.model_id ?? '?'}`;
-  const href = modelLink(item.model_id, item.model_version_id);
-  return h('div', { class: 'title', title: text }, href ? h('a', { href, target: '_blank' }, text) : text);
+  // Civitai model page (not the backend), so a plain link is fine.
+  const civitaiHref = modelLink(item.model_id, item.model_version_id);
+  return h('div', { class: 'title', title: text }, civitaiHref ? h('a', { href: civitaiHref, target: '_blank' }, text) : text);
 }
 
 async function act(action: QueueAction, downloadId: string | null, historyId?: number): Promise<void> {
@@ -203,12 +205,21 @@ function openSettings(): void {
     .catch(() => undefined);
 }
 
+/** Click / middle click on a LoRA Manager link: open via tabs.create (see open-link.ts). */
+const onLmLink = backendLinkHandler((err) => {
+  actionError = `Could not open LoRA Manager: ${errorMessage(err)}`;
+  renderDynamic();
+});
+
 /**
- * Link into LoRA Manager's web UI. A real link (new tab), styled like the
- * small buttons; `name` starts with the visible text (label in name).
+ * Link into LoRA Manager's web UI, styled like the small buttons; `name`
+ * starts with the visible text (label in name). The <a href> stays (hover
+ * URL, copy link, link semantics), but activation opens the tab through
+ * browser.tabs.create: a link navigation from the popup would be
+ * `Sec-Fetch-Site: cross-site` in Chrome, which ComfyUI answers with 403.
  */
 function lmLink(text: string, href: string, name: string, description: string): HTMLAnchorElement {
-  return h('a', { class: 'lm-link', href, target: '_blank', rel: 'noreferrer', 'aria-label': name, title: description }, text);
+  return h('a', { class: 'lm-link', href, rel: 'noreferrer', 'aria-label': name, title: description, onclick: onLmLink, onauxclick: onLmLink }, text);
 }
 
 function renderHeader(): HTMLElement {

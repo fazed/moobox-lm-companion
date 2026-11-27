@@ -6,7 +6,6 @@
  * small read-only GET and cached per backend address for a few minutes, so
  * opening the popup or options page does not probe every time.
  */
-import { browser } from 'wxt/browser';
 import {
   libraryPrefix,
   modelLink,
@@ -16,6 +15,7 @@ import {
   type ModernUiAvailability,
 } from '@/lib/lm-links';
 import type { LmInterfaceInfo } from '@/lib/messages';
+import { openBackendLink } from '@/lib/open-link';
 import { getSettings } from '@/lib/settings';
 import { backend } from './backend';
 import { libraryInfo } from './status-cache';
@@ -77,7 +77,7 @@ export async function modelLinkFor(modelId: number, versionId: number | null, mo
 /** Resolve the model link and open it in a new tab (no extra permission needed). */
 export async function openModelInLm(modelId: number, versionId: number | null, modelName: string): Promise<ModelLink> {
   const link = await modelLinkFor(modelId, versionId, modelName);
-  await browser.tabs.create({ url: link.url, active: true });
+  await openBackendLink(link.url);
   return link;
 }
 

@@ -12,6 +12,7 @@ import {
 } from '@/lib/lm-links';
 import { CIVITAI_MATCH_PATTERNS } from '@/lib/civitai-origin';
 import { send } from '@/lib/messages';
+import { openBackendLink } from '@/lib/open-link';
 import { connectionStatusLine, errorMessage, settle } from '@/lib/popup-state';
 import { DEFAULT_SETTINGS, getSettings, updateSettings, type Settings } from '@/lib/settings';
 
@@ -151,7 +152,7 @@ async function init(): Promise<void> {
   renderInterfaceHints();
   const openLm = (which: keyof LmLinks) => async () => {
     const { backendUrl } = await getSettings().catch(() => DEFAULT_SETTINGS);
-    await browser.tabs.create({ url: lmLinks(backendUrl, lmUi)[which] });
+    await openBackendLink(lmLinks(backendUrl, lmUi)[which]);
   };
   for (const [id, which] of [
     ['open-lm-library', 'library'],

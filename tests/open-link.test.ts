@@ -151,7 +151,7 @@ describe('static guard: backend navigations go through openBackendLink', () => {
       readFileSync(new URL(f, SRC), 'utf8')
         .split('\n')
         .forEach((line, i) => {
-          if (/^\s*(\*|\/\/)/.test(line)) return; // comments
+          if (/^\s*(\/\*|\*|\/\/)/.test(line)) return; // comments
           if (
             /\bwindow\.open\s*\(/.test(line) ||
             /\blocation\.(href\s*=(?!=)|assign\s*\(|replace\s*\()/.test(line) ||
