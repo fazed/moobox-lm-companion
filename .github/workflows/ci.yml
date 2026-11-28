@@ -1,0 +1,59 @@
+# CI: tests and both builds on every push to main and every pull request.
+# Read-only token, no secrets. See README, "Automated releases (GitHub Actions)".
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Includes the version / CHANGELOG.md consistency tests and the
+      # workflow invariant tests.
+      - name: Test
+        run: bun run test
+
+      - name: Build (Chrome)
+        run: bun run build
+
+      - name: Build (Firefox)
+        run: bun run build:firefox
+
+      - name: Check the built manifests carry the package.json version
+        run: |
+          version="$(jq -r .version package.json)"
+          for browser in chrome firefox; do
+            built="$(jq -r .version ".output/${browser}-mv3/manifest.json")"
+            if [ "$built" != "$version" ]; then
+              echo "::error::.output/${browser}-mv3/manifest.json has version ${built}, package.json has ${version}"
+              exit 1
+            fi
+          done
+          echo "Both manifests carry version ${version}."
