@@ -9,6 +9,16 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+### Fixed
+
+- A LoRA Manager on another computer (for example `http://192.168.1.20:8188`)
+  can now be reached from Firefox. Firefox's default extension policy
+  (`upgrade-insecure-requests`) rewrote the extension's `http://` requests to
+  `https://`, which a plain-http backend cannot answer, so the popup showed
+  "Can't reach LoRA Manager" (console: "CORS request did not succeed"). The
+  manifest now sets Chrome's default policy without the upgrade. Loopback
+  addresses were never affected.
+
 ## [0.4.0] - 2026-11-28
 
 ### Changed
