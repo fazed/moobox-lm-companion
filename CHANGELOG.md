@@ -9,6 +9,21 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+### Internal
+
+- GitHub Actions CI, release and AMO signing workflows. `ci.yml` tests and
+  builds every push to `main` and every pull request. `release.yml` turns a
+  pushed `vX.Y.Z` tag into a GitHub Release with the three zips and the
+  changelog section, checks the AMO credentials read-only
+  (`scripts/amo-check-credentials.ts`) and signs the Firefox build on AMO as
+  an unlisted version with Mozilla's `web-ext sign`, attaching the signed
+  `.xpi` to the release. Helper scripts `scripts/verify-tag.ts`,
+  `scripts/release-notes.ts` and `scripts/amo-metadata.ts`, reviewer notes
+  in `store/amo-reviewer-notes.txt`, and tests for the scripts and the
+  workflows' security invariants (pinned actions, read-only defaults,
+  secrets only in step `env:`). The README describes the setup and the new
+  release flow. Nothing in the shipped extension changes.
+
 ## [0.3.1] - 2026-11-28
 
 ### Changed

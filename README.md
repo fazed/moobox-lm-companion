@@ -209,8 +209,11 @@ Develop with hot reload: `bun run dev` (Chrome) or `bun run dev:firefox`.
 Regular Firefox (release and ESR) only installs add-ons signed by Mozilla.
 This extension is signed through addons.mozilla.org (AMO) as an **unlisted**
 add-on ("On your own" / self-distribution): Mozilla signs the file, but the
-add-on is not listed or searchable on AMO. You upload each release by hand
-and install the signed `.xpi` yourself.
+add-on is not listed or searchable on AMO. A pushed `vX.Y.Z` tag now
+uploads the release to AMO and attaches the signed `.xpi` to the GitHub
+Release (see [Automated releases (GitHub
+Actions)](#automated-releases-github-actions)); the manual upload steps below
+remain valid as a fallback. You install the signed `.xpi` yourself.
 
 Facts that shape the steps below:
 
@@ -219,9 +222,13 @@ Facts that shape the steps below:
   2025-11-03; this extension collects nothing, so it declares `none`), and
   Firefox supports that key from 140 on. `strict_min_version` is therefore
   `140.0`.
-- **Add-on id** `lm-civitai-private@local` (in `config/manifest.ts`). It must
-  stay the same forever: Firefox and AMO identify the add-on by it, so a new
-  id would be a new add-on (no upgrade, settings lost).
+- **Add-on id**: the constant `GECKO_ID` in `config/manifest.ts`, the single
+  source for the manifest, the scripts and the workflows (currently
+  `lm-civitai-private@local`; this README names the literal only here). It
+  must stay the same: Firefox and AMO identify the add-on by it, so a new id
+  is a new add-on (no upgrade, settings lost, and its first AMO submission is
+  manual; see [First submission of a new add-on
+  id](#first-submission-of-a-new-add-on-id)).
 - **Every upload needs a new version number.** AMO accepts a version number
   only once per add-on, also when that upload was rejected or deleted. Bump
   the version (see [Versions and releases](#versions-and-releases)) before
@@ -307,8 +314,12 @@ Facts that shape the steps below:
    (stored with `browser.storage`) are kept. The version on the settings page
    shows the new number.
 
-Optional: attach the signed `.xpi` to a GitHub Release for the tag
-(`vX.Y.Z`) so it can be downloaded again later.
+With the release workflow, steps 1-2 happen on GitHub: push the release
+commit and tag, then download the signed `.xpi` from the GitHub Release
+(asset `moobox-lm-X.Y.Z-firefox-signed.xpi`). Upload by hand only when the
+workflow could not (no AMO secrets, or a failed signing job); then attach
+the signed `.xpi` to the GitHub Release for the tag (`vX.Y.Z`) yourself so
+it can be downloaded again later.
 
 ## Build instructions for Mozilla reviewers
 
@@ -414,23 +425,206 @@ lists it on the extension card, and Firefox shows it in
    equals the newest changelog entry, both manifests carry the version, the
    Firefox manifest keeps the add-on id, `data_collection_permissions` and
    `strict_min_version` 140+, and the three zips exist).
-8. Push the commit and the tag: `git push && git push origin vX.Y.Z`.
-9. Firefox signing: upload the `-firefox.zip` and the `-sources.zip` from
-   step 6 to AMO as a new version of the unlisted add-on, download the signed
-   `.xpi` and install it (see [Upgrading to a new
-   version](#upgrading-to-a-new-version)). AMO never accepts the same version
-   number twice, so a rejected upload needs a new patch release. Do not
-   commit the `.xpi`; optionally attach it to the GitHub Release for the tag.
+8. Push the commit and the tag: `git push && git push origin vX.Y.Z`. The
+   [release workflow](#automated-releases-github-actions) then checks the tag
+   again, creates the GitHub Release with the three zips and the changelog
+   section, submits the Firefox build to AMO and attaches the signed `.xpi`
+   to the release. Steps 3, 6 and 7 are a local preview of what the workflow
+   checks (recommended, not required).
+9. Firefox signing: download `moobox-lm-X.Y.Z-firefox-signed.xpi` from the
+   GitHub Release and install it (see [Upgrading to a new
+   version](#upgrading-to-a-new-version)). Fallback when the workflow did not
+   sign it: upload the `-firefox.zip` and the `-sources.zip` from step 6 to
+   AMO by hand as a new version of the unlisted add-on. AMO never accepts the
+   same version number twice, so a rejected upload needs a new patch
+   release. Do not commit the `.xpi`.
 
 Between releases, note every user-visible change under `## [Unreleased]` in
 the same commit as the change.
+
+## Automated releases (GitHub Actions)
+
+Two workflows in `.github/workflows/` take over the repetitive parts of a
+release. They run on GitHub (Ubuntu, Bun 1.4.4). The manual steps in
+[Versions and releases](#versions-and-releases) and [Install in Firefox
+permanently](#install-in-firefox-permanently-signed-xpi) remain valid as a
+fallback.
+
+**`ci.yml` (CI)**: on every push to `main` and every pull request:
+`bun install --frozen-lockfile`, `bun run test` (including the
+version/changelog consistency tests and the workflow tests),
+`bun run build`, `bun run build:firefox`, and a check that both built
+manifests carry the `package.json` version. Read-only token, no secrets; a
+newer push to the same branch cancels the older run.
+
+**`release.yml` (Release)**: on a pushed tag `vX.Y.Z`, or by hand (*Run
+workflow*). Jobs:
+
+1. **Build and verify**: checks out the tag, verifies that the tag equals
+   `v` + the `package.json` version and the newest `CHANGELOG.md` entry
+   (`scripts/verify-tag.ts`), runs the tests, builds and zips both targets,
+   runs `bun run check:release`, extracts the version's changelog section
+   (`scripts/release-notes.ts`) and keeps the three zips and the notes as the
+   workflow artifact `release-files` (30 days).
+2. **GitHub Release**: creates the release *MooBox LM X.Y.Z* for the tag
+   with the three zips and the changelog section as text. Re-running it
+   replaces the zips of an existing release.
+3. **Check AMO credentials (read-only)**: see [Verify your AMO
+   credentials](#verify-your-amo-credentials). A real release stops here,
+   before anything is submitted, when the credentials are wrong, the add-on
+   is not found or the version already exists on AMO.
+4. **Sign on AMO (unlisted)**: unpacks the released Firefox zip and submits
+   it with Mozilla's `web-ext sign` (pinned version, `--channel unlisted`)
+   as a new version of the existing add-on (the id comes from the manifest),
+   with the sources zip (`--upload-source-code`), the reviewer notes from
+   `store/amo-reviewer-notes.txt` and the changelog section as release notes
+   (`--amo-metadata`, built by `scripts/amo-metadata.ts`). It waits up to
+   60 minutes for the signed file, attaches it to the GitHub Release as
+   `moobox-lm-X.Y.Z-firefox-signed.xpi` and keeps it as the workflow
+   artifact `signed-xpi` (90 days).
+
+Jobs 2 and 4 run only for a real release: a tag push, or *Run workflow*
+with `dry_run` off and `ref` set to an existing tag (to redo a release whose
+run failed before the AMO submission). Job 3 runs for every real release and
+for manual runs with `check_amo` on. Without the AMO secrets, jobs 3 and 4
+finish with a notice instead of failing, and you sign by hand as before.
+
+**Security**: both workflows default to a read-only token; only the GitHub
+Release and signing jobs may write repository contents (release assets).
+Nothing runs with secrets for pull requests (no `pull_request_target`; the
+CI workflow has no secrets). The AMO secrets are read only by the two AMO
+jobs, only in the `env:` of the step that needs them, and reach `web-ext` as
+`WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET` (never on a command line, never
+printed; GitHub also masks them in logs). Workflow inputs and the tag name
+reach scripts only through environment variables, the checkout does not
+keep the token, and all actions are pinned to a full commit SHA.
+`tests/workflows.test.ts` checks these rules.
+
+### Release flow
+
+1. Move the `[Unreleased]` entries in `CHANGELOG.md` into
+   `## [X.Y.Z] - YYYY-MM-DD`, update the compare links and set
+   `"version": "X.Y.Z"` in `package.json` (steps 1-2 of the [release
+   checklist](#versions-and-releases)).
+2. `bun run test` locally (optional, quick).
+3. Commit as `chore(release): vX.Y.Z` and tag it:
+   `git tag -a vX.Y.Z -m "vX.Y.Z"` (annotated).
+4. Push both: `git push && git push origin vX.Y.Z`. The workflows do the
+   rest.
+5. Watch *Actions > Release*. With required reviewers on the `amo`
+   environment, approve the waiting AMO jobs (see below).
+6. Download `moobox-lm-X.Y.Z-firefox-signed.xpi` from the release (repository
+   page > *Releases*) and install it as in [Upgrading to a new
+   version](#upgrading-to-a-new-version).
+
+### One-time setup
+
+1. **Actions enabled**: *GitHub repo > Settings > Actions > General >
+   Actions permissions*: allow actions (*Allow all actions and reusable
+   workflows*, or allow at least `actions/checkout`, `actions/setup-node`,
+   `actions/upload-artifact`, `actions/download-artifact` and
+   `oven-sh/setup-bun`). Private repositories spend the account's included
+   Actions minutes (*Settings > Billing and plans*): a CI run takes a few
+   minutes, a release up to about an hour when Mozilla is slow to sign.
+2. **AMO API credentials**: sign in at
+   <https://addons.mozilla.org/developers/> with the account that owns the
+   add-on, open *Tools > Manage API Keys*
+   (<https://addons.mozilla.org/developers/addon/api/key/>) and generate
+   credentials. You get a **JWT issuer** (like `user:12345:67`) and a **JWT
+   secret**. Copy them straight into the next step; do not store them in
+   files, chats or the repository.
+3. **Repository secrets**: *GitHub repo > Settings > Secrets and variables >
+   Actions > New repository secret*: `AMO_JWT_ISSUER` with the JWT issuer,
+   then `AMO_JWT_SECRET` with the JWT secret.
+4. **`amo` environment** (optional approval gate): *GitHub repo > Settings >
+   Environments > New environment*, name `amo`. To approve every AMO run by
+   hand, tick *Required reviewers* and add yourself. Every job that uses the
+   environment then waits for approval: in a release the credential check
+   and the signing job (two approvals), in a manual run with `check_amo` the
+   credential check. Only these two jobs use the environment, so the build
+   and the GitHub Release never wait. (The two secrets can also be stored as
+   environment secrets of `amo` instead of repository secrets; then no other
+   job can read them at all.)
+5. **Dry run** before the first real release: *Actions > Release > Run
+   workflow*, branch `main`, `dry_run` on, `check_amo` on. It builds and
+   checks everything and verifies the AMO credentials, without a GitHub
+   Release or AMO submission.
+
+### Verify your AMO credentials
+
+*Actions > Release > Run workflow* with `dry_run` on and `check_amo` on
+(leave `ref` empty to use the selected branch). The job *Check AMO
+credentials (read-only)* runs `scripts/amo-check-credentials.ts`, which only
+reads: it signs a one-minute token with the secrets and calls
+
+- `GET https://addons.mozilla.org/api/v5/accounts/profile/`: are the
+  credentials valid?
+- `GET https://addons.mozilla.org/api/v5/addons/addon/<add-on id>/versions/?filter=all_with_unlisted`:
+  is this account an author of the add-on, and which versions exist?
+
+It never uploads anything, never creates a version and so never uses up a
+version number. The log shows only HTTP status codes, the add-on id and the
+existing version numbers (never the secrets, the token or response
+contents). Reading the result:
+
+- *credentials OK*, *found*, the version list and *X.Y.Z is not on AMO
+  yet*: ready for a real release of X.Y.Z.
+- `HTTP 401` / `HTTP 403` on the profile check: the issuer or secret is
+  wrong (generate new credentials and update both secrets).
+- `HTTP 401` / `HTTP 403` on the add-on: the credentials belong to an
+  account that is not a developer of the add-on.
+- `HTTP 404` on the add-on: the id from `config/manifest.ts` does not exist
+  on AMO or is not visible to the account (see the next section).
+- *X.Y.Z already exists*: in a dry run only a warning, in a real release a
+  failure: bump to the next patch version. Deleted versions are not visible
+  to this check, but AMO still refuses their numbers.
+- A notice *AMO check skipped*: the secrets are not set.
+
+### First submission of a new add-on id
+
+The workflow is built for new versions of an existing add-on. The very
+first version of a new id (after changing `GECKO_ID`) is submitted **by
+hand** in the Developer Hub: *Submit a New Add-on* > *On your own*
+(unlisted), as in [First install](#first-install). After that, tag pushes
+handle every new version. Until then, a credential check with `new_addon`
+on (*Run workflow*) accepts the missing add-on and reports *does not exist
+yet: this will be a first submission*; without it a missing add-on fails the
+check (and so blocks the signing job). `web-ext sign` submits through AMO's
+`PUT /api/v5/addons/addon/{guid}/`, which according to the AMO API docs
+creates the add-on when the id is new, so a manual run with `dry_run` off
+and `new_addon` on would probably create it as well; that path is untested,
+so the manual first submission is the supported one.
+
+### When Mozilla rejects or takes long
+
+- **A version number can be submitted to AMO only once**, also after a
+  rejection or deletion. A failed or rejected signing therefore means: fix
+  the problem, bump to the next patch version, add a changelog entry and
+  release again. Do not move or re-push the tag.
+- **Version already exists**: the credential check (or the signing job)
+  fails with *already exists*: bump the patch version.
+- **Validation errors**: the signing job fails with *AMO validation failed*
+  and the validator's messages in the log. Fix the problem and release a new
+  patch version.
+- **Slow approval / manual review**: unlisted versions are usually signed
+  within minutes, but Mozilla may hold one for manual review (hours or
+  days). After 60 minutes the job fails with *Signing not finished in time*;
+  the version stays submitted. Do **not** re-run the signing job (a second
+  submission of the same version fails). Wait for Mozilla's email, download
+  the signed `.xpi` from the Developer Hub (*My Add-ons* > the add-on >
+  *Manage Status & Versions*) and attach it to the GitHub Release by hand
+  (*Releases* > the release > *Edit* > drop the file).
+- **Failures before the submission** (build, GitHub Release, credential
+  check): re-running the failed jobs is safe. If you are not sure whether an
+  upload reached AMO, look at the add-on's versions in the Developer Hub (or
+  run the credential check) before re-running the signing job.
 
 ## Branding
 
 **Name**: MooBox LM (manifest `name`, toolbar title, popup header, settings
 page). Short labels such as the `+ LM` card button stay. The Firefox add-on
-id `lm-civitai-private@local` keeps its old wording on purpose: changing it
-would make a new add-on.
+id (`GECKO_ID` in `config/manifest.ts`) keeps its old wording on purpose:
+changing it would make a new add-on.
 
 **Logo**: a cow face in a box. The cow's square head *is* the box (a library
 you put models in), so the MooBox pun sits in the silhouette: side ears and
@@ -562,6 +756,8 @@ src/
 config/manifest.ts  manifest fields (name, icons, permissions, Firefox add-on id, data consent, minimum Firefox version, zip names)
 assets/           logo-mark.svg, logo-tile.svg (made by bun run icons)
 public/icon/      extension icons 16-128 px (made by bun run icons)
-scripts/          check-release (bun run check:release), make-icons + icon-render + raster (bun run icons)
-tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency, manifest fields, release checks, branding)
+scripts/          check-release (bun run check:release), make-icons + icon-render + raster (bun run icons), release workflow helpers (verify-tag, release-notes, amo-metadata, amo-check-credentials)
+store/            amo-reviewer-notes.txt (AMO reviewer notes sent by the release workflow)
+.github/workflows/  ci.yml, release.yml (see Automated releases)
+tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency, manifest fields, release checks, release scripts, AMO credential check, workflow invariants, branding)
 ```
