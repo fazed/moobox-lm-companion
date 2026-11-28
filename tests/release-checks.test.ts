@@ -3,6 +3,7 @@
  * package.json, CHANGELOG.md, the built manifests and the zip file names.
  */
 import { describe, expect, it } from 'vitest';
+import { GECKO_ID } from '../config/manifest';
 import { expectedZipNames, newestChangelogVersion, releaseProblems, type ReleaseInput } from '../scripts/release-checks';
 import { readSource } from './helpers/read-source';
 
@@ -15,7 +16,7 @@ function firefoxManifest(over: Record<string, unknown> = {}, gecko: Record<strin
     version: '1.2.3',
     browser_specific_settings: {
       gecko: {
-        id: 'lm-civitai-private@local',
+        id: GECKO_ID,
         strict_min_version: '140.0',
         data_collection_permissions: { required: ['none'] },
         ...gecko,

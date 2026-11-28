@@ -1,0 +1,23 @@
+MooBox LM is a private companion for a self-hosted LoRA Manager backend
+(a ComfyUI custom node pack). On civitai.com, civitai.red and civitai.green
+it sends Civitai models to the backend's download queue.
+
+Network: the extension talks only to the backend address the user
+configures (default http://127.0.0.1:8188). No analytics, no telemetry, no
+remote code, no account of its own (data_collection_permissions: none).
+
+Permissions: storage, alarms, activeTab. Host permissions for 127.0.0.1 and
+localhost. An optional host permission is requested only when the user
+enters a non-local backend address.
+
+Testing: a full test needs a local ComfyUI with LoRA Manager. Without it
+the extension still loads: the settings page shows "Not connected", and the
+content script adds its panel on Civitai model pages.
+
+Build: Bun 1.4.4 (https://bun.sh) on any OS. Unzip the sources, then:
+  bun install --frozen-lockfile
+  bun run zip:firefox
+The add-on is .output/firefox-mv3/ (zipped as
+.output/moobox-lm-<version>-firefox.zip). Full instructions: README.md,
+section "Build instructions for Mozilla reviewers". The output was verified
+byte-identical when rebuilt from the sources zip.

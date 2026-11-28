@@ -22,6 +22,8 @@ const chrome = extensionManifest('chrome') as Manifest;
 
 describe('Firefox manifest (AMO signing)', () => {
   it('keeps the add-on id stable (changing it orphans installs and stored settings)', () => {
+    // The one place outside config/manifest.ts that names the id literally:
+    // changing the id is a deliberate two-line edit (config + this line).
     expect(GECKO_ID).toBe('lm-civitai-private@local');
     expect(firefox.browser_specific_settings?.gecko?.id).toBe(GECKO_ID);
   });
