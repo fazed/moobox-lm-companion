@@ -229,6 +229,49 @@ describe('checkAmo', () => {
     expect(output).toContain(ADDON);
   });
 
+  it('without first-submission mode, a 404 still fails and names both ways to enable it', async () => {
+    const { result, output } = await run({ [PROFILE]: PROFILE_OK, [VERSIONS]: { status: 404 } }, { allowNewAddon: false });
+    expect(result.ok).toBe(false);
+    expect(output).toMatch(/::error::/);
+    expect(output).toContain('AMO_FIRST_SUBMISSION');
+    expect(output).toContain('new_addon');
+  });
+
+  it('in first-submission mode, a 404 passes with a notice that signing is skipped and the upload is manual', async () => {
+    const { result, calls, output } = await run(
+      { [PROFILE]: PROFILE_OK, [VERSIONS]: { status: 404 } },
+      { allowNewAddon: true, targetVersion: '0.4.0' },
+    );
+    expect(result.ok).toBe(true);
+    // The credentials are still verified through the profile call.
+    expect(calls.map((c) => c.url)).toEqual([PROFILE, VERSIONS]);
+    expect(output).toMatch(/credentials OK/);
+    expect(output).toMatch(/::notice[^\n]*::Add-on [^\n]* does not exist yet: this will be a first submission/);
+    expect(output).toMatch(/signing job is skipped/i);
+    expect(output).toMatch(/Submit a New Add-on/);
+    expect(output).toMatch(/GitHub Release/);
+    expect(output).not.toMatch(/::error::/);
+  });
+
+  it('in first-submission mode, an add-on that already exists fails a real release (the flag was left on)', async () => {
+    const { result, output } = await run(
+      { [PROFILE]: PROFILE_OK, [VERSIONS]: versionsPage(['0.4.0']) },
+      { allowNewAddon: true, targetVersion: '0.4.1' },
+    );
+    expect(result.ok).toBe(false);
+    expect(output).toMatch(/::error::.*already exists on AMO/);
+    expect(output).toContain('AMO_FIRST_SUBMISSION');
+  });
+
+  it('in first-submission mode, an existing add-on is only a warning in a dry run', async () => {
+    const { result, output } = await run(
+      { [PROFILE]: PROFILE_OK, [VERSIONS]: versionsPage(['0.4.0']) },
+      { allowNewAddon: true, targetVersion: '0.4.1', dryRun: true },
+    );
+    expect(result.ok).toBe(true);
+    expect(output).toMatch(/::warning::.*already exists on AMO/);
+  });
+
   it('still requires valid credentials with allowNewAddon', async () => {
     const { result } = await run({ [PROFILE]: { status: 401 } }, { allowNewAddon: true });
     expect(result.ok).toBe(false);

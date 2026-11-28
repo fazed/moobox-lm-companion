@@ -8,8 +8,12 @@
  *   and secret. Read only from the environment; never printed.
  * - TARGET_VERSION (optional): fail when this version already exists on AMO.
  * - DRY_RUN=true (optional): an existing TARGET_VERSION is only a warning.
- * - ALLOW_NEW_ADDON=1 (optional): an add-on id that does not exist on AMO yet
- *   is accepted (first submission of a new id); the profile check decides.
+ * - ALLOW_NEW_ADDON=1 (optional): first-submission mode (the release workflow
+ *   sets it from the repository variable AMO_FIRST_SUBMISSION or the
+ *   new_addon input). An add-on id that does not exist on AMO yet is then
+ *   accepted (the profile check still verifies the credentials); an add-on
+ *   that already exists fails a real release (the flag was left on) and is
+ *   only a warning in a dry run.
  *
  * Requests (GET only, `Authorization: JWT <token>`, a fresh token per request):
  * 1. /api/v5/accounts/profile/ (are the credentials valid?)
@@ -38,7 +42,7 @@ export type CheckOptions = {
   /** Fail (or warn, with dryRun) when this version already exists on AMO. */
   targetVersion?: string;
   dryRun?: boolean;
-  /** Accept a 404 for the add-on (first submission of a new id). */
+  /** First-submission mode: accept a 404 for the add-on; an existing add-on fails (warns in a dry run). */
   allowNewAddon?: boolean;
   fetch: typeof globalThis.fetch;
   log: (line: string) => void;
@@ -133,11 +137,13 @@ export async function checkAmo(o: CheckOptions): Promise<CheckResult> {
       if (res.status === 404 && page === 0) {
         if (o.allowNewAddon) {
           o.log(`AMO add-on ${o.addonId}: HTTP 404.`);
-          o.log(`::notice::Add-on ${o.addonId} does not exist yet: this will be a first submission.`);
+          o.log(
+            `::notice title=First AMO submission::Add-on ${o.addonId} does not exist yet: this will be a first submission. The AMO signing job is skipped in first-submission mode: submit this version by hand (Developer Hub > Submit a New Add-on > On your own) with the -firefox.zip and -sources.zip from the GitHub Release, then delete the AMO_FIRST_SUBMISSION repository variable.`,
+          );
           return { ok: true, versions };
         }
         return fail(
-          `AMO add-on ${o.addonId}: HTTP 404, not found (or not visible to this account). Check the add-on id in config/manifest.ts; for the first submission of a new id run the workflow with new_addon: true or submit it once in the Developer Hub.`,
+          `AMO add-on ${o.addonId}: HTTP 404, not found (or not visible to this account). Check the add-on id in config/manifest.ts. For the first submission of a new id set the repository variable AMO_FIRST_SUBMISSION to true (or run the workflow with new_addon: true) and submit the first version by hand in the Developer Hub (README: Migrating ...).`,
         );
       }
       if (res.status === 401 || res.status === 403) {
@@ -146,7 +152,14 @@ export async function checkAmo(o: CheckOptions): Promise<CheckResult> {
         );
       }
       if (res.json === undefined) return fail(`AMO add-on ${o.addonId}: HTTP ${res.status} (unexpected).`);
-      if (page === 0) o.log(`AMO add-on ${o.addonId}: HTTP ${res.status}, found.`);
+      if (page === 0) {
+        o.log(`AMO add-on ${o.addonId}: HTTP ${res.status}, found.`);
+        if (o.allowNewAddon) {
+          const msg = `Add-on ${o.addonId} already exists on AMO, but first-submission mode is on: delete the AMO_FIRST_SUBMISSION repository variable (or set it to false; for a manual run turn new_addon off) so this release is verified and signed normally.`;
+          if (!o.dryRun) return fail(msg);
+          o.log(`::warning::${msg}`);
+        }
+      }
       const body = res.json as VersionPage;
       for (const v of body.results ?? []) if (typeof v.version === 'string') versions.push(v.version);
       const next = typeof body.next === 'string' ? body.next : undefined;

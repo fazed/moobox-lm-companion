@@ -3,7 +3,7 @@
  * The workflows cannot run locally, so these tests pin the security and
  * release invariants that a typo would otherwise only reveal on GitHub.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { GECKO_ID } from '../config/manifest';
 import { readSource } from './helpers/read-source';
@@ -280,13 +280,123 @@ describe('release.yml', () => {
     expect(inputs.check_amo?.default).toBe(true);
   });
 
-  it('has a new_addon input (default false) that maps to ALLOW_NEW_ADDON for the credential check', async () => {
+  it('has a new_addon input (default false)', async () => {
     const wf = await workflow('release.yml');
     const inputs = (wf.on.workflow_dispatch as { inputs: Record<string, { type: string; default?: unknown }> }).inputs;
     expect(inputs.new_addon?.type).toBe('boolean');
     expect(inputs.new_addon?.default).toBe(false);
-    const check = wf.jobs['amo-credentials']!.steps.find((s) => s.id === 'check')!;
-    expect(check.env?.ALLOW_NEW_ADDON).toBe("${{ inputs.new_addon && '1' || '0' }}");
+  });
+
+  it('resolves first-submission mode from the new_addon input or the AMO_FIRST_SUBMISSION variable (env only)', async () => {
+    const { jobs } = await workflow('release.yml');
+    const resolve = jobs.build!.steps.find((s) => s.id === 'resolve')!;
+    expect(resolve.env?.NEW_ADDON).toBe('${{ inputs.new_addon }}');
+    expect(resolve.env?.AMO_FIRST_SUBMISSION).toBe('${{ vars.AMO_FIRST_SUBMISSION }}');
+    expect(resolve.run).toContain('first_submission=');
+    expect(jobs.build!.outputs?.first_submission).toBe('${{ steps.resolve.outputs.first_submission }}');
+  });
+
+  it('reads repository variables only in the resolve step env', async () => {
+    const wf = await workflow('release.yml');
+    const refs = strings(wf).filter(({ value }) => /(?<![.\w])vars\./.test(value));
+    expect(refs.map((r) => r.path.join('.'))).toEqual(['jobs.build.steps.0.env.AMO_FIRST_SUBMISSION']);
+  });
+
+  it('passes first-submission mode to the credential check as ALLOW_NEW_ADDON', async () => {
+    const check = (await workflow('release.yml')).jobs['amo-credentials']!.steps.find((s) => s.id === 'check')!;
+    expect(check.env?.ALLOW_NEW_ADDON).toBe("${{ needs.build.outputs.first_submission == 'true' && '1' || '0' }}");
+  });
+
+  it('skips the AMO signing job in first-submission mode', async () => {
+    const job = (await workflow('release.yml')).jobs['amo-sign']!;
+    expect(job.if).toBe("needs.build.outputs.publish == 'true' && needs.build.outputs.first_submission != 'true'");
+  });
+
+  describe('resolve step script (run with bash)', () => {
+    type Out = { status: number | null; outputs: Record<string, string>; log: string };
+    let bashWorks = false;
+    let spawn: ((cmd: string, args: string[], o: { input: string; encoding: 'utf8' }) => {
+      status: number | null;
+      stdout: string;
+      error?: Error;
+    }) | undefined;
+
+    async function runResolve(env: Record<string, string>): Promise<Out> {
+      const resolve = (await workflow('release.yml')).jobs.build!.steps.find((s) => s.id === 'resolve')!;
+      const exports = Object.entries(env)
+        .map(([k, v]) => `export ${k}='${v}'`)
+        .join('\n');
+      const script = [
+        'export GITHUB_OUTPUT="$(mktemp)"',
+        exports,
+        `( ${'\n'}${resolve.run}${'\n'} )`,
+        'status=$?',
+        'echo "---OUTPUT---"',
+        'cat "$GITHUB_OUTPUT"',
+        'rm -f "$GITHUB_OUTPUT"',
+        'echo "---STATUS---$status"',
+      ].join('\n');
+      const res = spawn!('bash', ['-s'], { input: script, encoding: 'utf8' });
+      const stdout = String(res.stdout).replace(/\r\n/g, '\n');
+      const [log = '', rest = ''] = stdout.split('---OUTPUT---\n');
+      const [outText = '', statusText = ''] = rest.split('---STATUS---');
+      const outputs = Object.fromEntries(
+        outText
+          .split('\n')
+          .filter((l) => l.includes('='))
+          .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+      );
+      return { status: Number(statusText.trim()), outputs, log };
+    }
+
+    const base = { EVENT_NAME: 'push', REF_NAME: 'v0.4.0', REF_TYPE: 'tag', INPUT_REF: '', DRY_RUN: '', NEW_ADDON: '' };
+
+    beforeAll(async () => {
+      const cp = (await import(/* @vite-ignore */ 'node:child_process'.toString())) as { spawnSync: typeof spawn };
+      spawn = cp.spawnSync;
+      const probe = spawn!('bash', ['-s'], { input: 'x=ABC; echo "${x,,}"', encoding: 'utf8' });
+      bashWorks = !probe.error && probe.status === 0 && String(probe.stdout).trim() === 'abc';
+      if (!bashWorks) console.warn('bash (4+) not available: skipping the resolve script tests');
+    });
+
+    it('a tag push without the variable is a normal release (signing runs)', async () => {
+      if (!bashWorks) return;
+      for (const value of ['', 'false', '0']) {
+        const r = await runResolve({ ...base, AMO_FIRST_SUBMISSION: value });
+        expect(r.status, value).toBe(0);
+        expect(r.outputs, value).toMatchObject({ publish: 'true', first_submission: 'false', tag: 'v0.4.0' });
+        expect(r.log).not.toMatch(/First AMO submission/);
+      }
+    });
+
+    it('a tag push with AMO_FIRST_SUBMISSION=true enables first-submission mode with a notice', async () => {
+      if (!bashWorks) return;
+      for (const value of ['true', 'TRUE', 'True']) {
+        const r = await runResolve({ ...base, AMO_FIRST_SUBMISSION: value });
+        expect(r.status, value).toBe(0);
+        expect(r.outputs, value).toMatchObject({ publish: 'true', first_submission: 'true' });
+        expect(r.log).toMatch(/::notice title=First AMO submission::.*signing job is skipped/);
+        expect(r.log).toMatch(/Submit a New Add-on/);
+        expect(r.log).toContain('AMO_FIRST_SUBMISSION');
+      }
+    });
+
+    it('a dispatch with new_addon enables first-submission mode just like the variable', async () => {
+      if (!bashWorks) return;
+      const dispatch = { ...base, EVENT_NAME: 'workflow_dispatch', REF_NAME: 'main', REF_TYPE: 'branch', AMO_FIRST_SUBMISSION: '' };
+      const on = await runResolve({ ...dispatch, NEW_ADDON: 'true', DRY_RUN: 'true' });
+      expect(on.status).toBe(0);
+      expect(on.outputs).toMatchObject({ publish: 'false', first_submission: 'true' });
+      const off = await runResolve({ ...dispatch, NEW_ADDON: 'false', DRY_RUN: 'true' });
+      expect(off.outputs).toMatchObject({ publish: 'false', first_submission: 'false' });
+      const real = await runResolve({ ...dispatch, INPUT_REF: 'v0.4.0', NEW_ADDON: 'true', DRY_RUN: 'false' });
+      expect(real.outputs).toMatchObject({ publish: 'true', first_submission: 'true' });
+    });
+  });
+
+  it('documents AMO_FIRST_SUBMISSION in the README', async () => {
+    const readme = await readSource('README.md');
+    expect(readme).toContain('AMO_FIRST_SUBMISSION');
   });
 
   it('checks the AMO credentials read-only on dispatch (check_amo) and before every real submission', async () => {

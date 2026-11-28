@@ -4,6 +4,11 @@
 # - Run workflow (workflow_dispatch): dry_run (default) builds and checks only;
 #   check_amo (default) also runs the read-only AMO credential check.
 #   dry_run: false re-runs a full release for an existing tag given as `ref`.
+# - First-submission mode (the add-on id does not exist on AMO yet): the
+#   repository variable AMO_FIRST_SUBMISSION = true (tag pushes and manual
+#   runs) or the new_addon input (manual runs). The credential check then
+#   accepts a 404 for the add-on and the signing job is skipped: the first
+#   version is submitted by hand from the GitHub Release assets.
 #
 # Security: read-only token by default, write access only where a release is
 # written; the AMO secrets are read only by the two jobs in the `amo`
@@ -31,7 +36,7 @@ on:
         type: boolean
         default: true
       new_addon:
-        description: 'The add-on id does not exist on AMO yet (first submission of a new id)'
+        description: 'The add-on id does not exist on AMO yet (first submission of a new id; same as the AMO_FIRST_SUBMISSION variable): accept it in the check, skip signing'
         type: boolean
         default: false
 
@@ -55,6 +60,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.resolve.outputs.publish }}
+      first_submission: ${{ steps.resolve.outputs.first_submission }}
     steps:
       - name: Resolve what to release
         id: resolve
@@ -64,6 +70,8 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           INPUT_REF: ${{ inputs.ref }}
           DRY_RUN: ${{ inputs.dry_run }}
+          NEW_ADDON: ${{ inputs.new_addon }}
+          AMO_FIRST_SUBMISSION: ${{ vars.AMO_FIRST_SUBMISSION }}
         run: |
           set -euo pipefail
           tag_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
@@ -98,10 +106,19 @@ jobs:
               publish=false
             fi
           fi
+          # First-submission mode: the new_addon input or the repository
+          # variable AMO_FIRST_SUBMISSION (true, any case) enables it.
+          first_submission=false
+          first_var="${AMO_FIRST_SUBMISSION:-}"
+          if [ "${NEW_ADDON:-}" = "true" ] || [ "${first_var,,}" = "true" ]; then
+            first_submission=true
+            echo "::notice title=First AMO submission::First-submission mode is on (repository variable AMO_FIRST_SUBMISSION or the new_addon input): the add-on id is not on AMO yet. The credential check accepts that, and the AMO signing job is skipped. Submit this version by hand: Developer Hub > Submit a New Add-on > On your own, with the -firefox.zip and -sources.zip from the GitHub Release (README: Migrating to moobox-lm). Then delete the AMO_FIRST_SUBMISSION variable."
+          fi
           {
             echo "checkout_ref=$checkout_ref"
             echo "tag=$tag"
             echo "publish=$publish"
+            echo "first_submission=$first_submission"
           } >> "$GITHUB_OUTPUT"
           echo "Building $checkout_ref (publish: $publish)."
 
@@ -251,13 +268,15 @@ jobs:
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
           TARGET_VERSION: ${{ needs.build.outputs.version }}
           DRY_RUN: ${{ needs.build.outputs.publish != 'true' }}
-          ALLOW_NEW_ADDON: ${{ inputs.new_addon && '1' || '0' }}
+          ALLOW_NEW_ADDON: ${{ needs.build.outputs.first_submission == 'true' && '1' || '0' }}
         run: bun scripts/amo-check-credentials.ts
 
+  # Skipped in first-submission mode: the first version of a new add-on id is
+  # submitted by hand (the build job's notice says how).
   amo-sign:
     name: Sign on AMO (unlisted)
     needs: [build, github-release, amo-credentials]
-    if: needs.build.outputs.publish == 'true'
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.first_submission != 'true'
     environment: amo
     runs-on: ubuntu-latest
     # web-ext waits up to 60 minutes for Mozilla's approval (--approval-timeout).

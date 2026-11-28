@@ -224,11 +224,13 @@ Facts that shape the steps below:
   `140.0`.
 - **Add-on id**: the constant `GECKO_ID` in `config/manifest.ts`, the single
   source for the manifest, the scripts and the workflows (currently
-  `lm-civitai-private@local`; this README names the literal only here). It
-  must stay the same: Firefox and AMO identify the add-on by it, so a new id
-  is a new add-on (no upgrade, settings lost, and its first AMO submission is
-  manual; see [First submission of a new add-on
-  id](#first-submission-of-a-new-add-on-id)).
+  `moobox-lm@local` since 0.4.0; this README names the current literal only
+  here and in the migration heading). It must stay the same: Firefox and AMO
+  identify the add-on by it, so a new id is a new add-on (no upgrade,
+  settings lost, and its first AMO submission is manual; see [First
+  submission of a new add-on id](#first-submission-of-a-new-add-on-id)). It
+  changed once, in 0.4.0: see [Migrating to 0.4.0](#migrating-to-040). The id
+  is Firefox-only; Chrome and Edge do not use it.
 - **Every upload needs a new version number.** AMO accepts a version number
   only once per add-on, also when that upload was rejected or deleted. Bump
   the version (see [Versions and releases](#versions-and-releases)) before
@@ -312,7 +314,8 @@ Facts that shape the steps below:
 3. Install the new signed `.xpi` the same way (step 9). Firefox upgrades the
    installed add-on in place because the id is the same; the settings
    (stored with `browser.storage`) are kept. The version on the settings page
-   shows the new number.
+   shows the new number. Exception: the upgrade from 0.3.x to 0.4.0 changes
+   the id, see [Migrating to 0.4.0](#migrating-to-040).
 
 With the release workflow, steps 1-2 happen on GitHub: push the release
 commit and tag, then download the signed `.xpi` from the GitHub Release
@@ -320,6 +323,68 @@ commit and tag, then download the signed `.xpi` from the GitHub Release
 workflow could not (no AMO secrets, or a failed signing job); then attach
 the signed `.xpi` to the GitHub Release for the tag (`vX.Y.Z`) yourself so
 it can be downloaded again later.
+
+<a id="migrating-to-040"></a>
+
+### Migrating from `lm-civitai-private@local` (0.3.x) to `moobox-lm@local` (0.4.0)
+
+Version 0.4.0 changes the Firefox add-on id to match the product name. For
+Firefox and AMO that is a **different add-on**:
+
+- The installed signed 0.3.x is not upgraded; Firefox installs 0.4.0 next to
+  it.
+- Settings are stored per add-on id (`browser.storage`) and do not carry
+  over: enter the backend address and options again.
+- On AMO, 0.4.0 is a **new add-on**. Its first version is submitted by hand
+  (the release workflow cannot sign a version of an add-on that does not
+  exist yet; see [First submission of a new add-on
+  id](#first-submission-of-a-new-add-on-id)).
+- **Chrome / Edge are unaffected**: the id is Firefox-only; load or update
+  the Chrome build as before, settings are kept.
+
+Steps for the maintainer (once, for 0.4.0):
+
+1. **Turn on first-submission mode**: *GitHub repo > Settings > Secrets and
+   variables > Actions > Variables > New repository variable*, name
+   `AMO_FIRST_SUBMISSION`, value `true`.
+2. **Push the release commit and the tag**: `git push && git push origin
+   v0.4.0`. The release workflow builds and tests, publishes the GitHub
+   Release *MooBox LM 0.4.0* with the three zips, the credential check
+   passes with the notice *does not exist yet: this will be a first
+   submission* (the credentials are still verified), and the signing job is
+   **skipped** (a notice in the run summary says so).
+3. **Download** `moobox-lm-0.4.0-firefox.zip` and
+   `moobox-lm-0.4.0-sources.zip` from the release (repository page >
+   *Releases* > *MooBox LM 0.4.0*).
+4. **Submit by hand**: in the Developer Hub
+   (<https://addons.mozilla.org/developers/>) click *Submit a New Add-on* >
+   **On your own** > *Continue*, upload `moobox-lm-0.4.0-firefox.zip`, wait
+   for the validator, select Firefox desktop. Source code: **Yes**, upload
+   `moobox-lm-0.4.0-sources.zip`. Paste `store/amo-reviewer-notes.txt` as
+   the notes to the reviewer and the `## [0.4.0]` section of
+   `CHANGELOG.md` as the release notes (as in [First
+   install](#first-install), steps 4-7).
+5. **Wait for approval**, then download the signed `.xpi` (First install,
+   step 8) and attach it to the GitHub Release `v0.4.0` (*Edit* > drop the
+   file) so it can be downloaded again later.
+6. **Install** the signed `.xpi` in Firefox (`about:addons` > gear icon >
+   *Install Add-on From File…*). It appears **next to** the old add-on.
+7. **Re-enter the settings** in the new add-on (backend address, options;
+   *Grant permission* if asked) and check *Test connection*. The old
+   add-on's settings page shows the old values if you need to look them up.
+8. **Remove the old extension**: `about:addons` > the old 0.3.x entry >
+   *Remove*.
+9. **Turn off first-submission mode**: delete the `AMO_FIRST_SUBMISSION`
+   variable (or set it to `false`), so later releases are verified and
+   signed normally. Left on, the next release's credential check fails with
+   *already exists on AMO, but first-submission mode is on*.
+10. Optional: disable the old add-on on AMO (Developer Hub > *My Add-ons* >
+    the old add-on > *Manage Status & Versions*). No release uses it any
+    more.
+
+From 0.4.1 on, new versions go to the new add-on as usual: a pushed tag
+signs them through the workflow (or *Upload New Version* by hand), and
+Firefox upgrades the 0.4.0 install in place.
 
 ## Build instructions for Mozilla reviewers
 
@@ -430,12 +495,17 @@ lists it on the extension card, and Firefox shows it in
    again, creates the GitHub Release with the three zips and the changelog
    section, submits the Firefox build to AMO and attaches the signed `.xpi`
    to the release. Steps 3, 6 and 7 are a local preview of what the workflow
-   checks (recommended, not required).
+   checks (recommended, not required). For the first version of a new
+   add-on id (0.4.0) set the repository variable `AMO_FIRST_SUBMISSION` to
+   `true` before pushing: the workflow then skips signing and you submit by
+   hand (see [Migrating to 0.4.0](#migrating-to-040)); delete the variable
+   afterwards.
 9. Firefox signing: download `moobox-lm-X.Y.Z-firefox-signed.xpi` from the
    GitHub Release and install it (see [Upgrading to a new
    version](#upgrading-to-a-new-version)). Fallback when the workflow did not
    sign it: upload the `-firefox.zip` and the `-sources.zip` from step 6 to
-   AMO by hand as a new version of the unlisted add-on. AMO never accepts the
+   AMO by hand as a new version of the unlisted add-on (for a new add-on id:
+   *Submit a New Add-on*, as in the migration steps). AMO never accepts the
    same version number twice, so a rejected upload needs a new patch
    release. Do not commit the `.xpi`.
 
@@ -487,7 +557,11 @@ Jobs 2 and 4 run only for a real release: a tag push, or *Run workflow*
 with `dry_run` off and `ref` set to an existing tag (to redo a release whose
 run failed before the AMO submission). Job 3 runs for every real release and
 for manual runs with `check_amo` on. Without the AMO secrets, jobs 3 and 4
-finish with a notice instead of failing, and you sign by hand as before.
+finish with a notice instead of failing, and you sign by hand as before. In
+first-submission mode (repository variable `AMO_FIRST_SUBMISSION` = `true`,
+or the `new_addon` input of a manual run) job 3 accepts an add-on that does
+not exist on AMO yet and job 4 is skipped; see [First submission of a new
+add-on id](#first-submission-of-a-new-add-on-id).
 
 **Security**: both workflows default to a read-only token; only the GitHub
 Release and signing jobs may write repository contents (release assets).
@@ -507,6 +581,9 @@ keep the token, and all actions are pinned to a full commit SHA.
    `"version": "X.Y.Z"` in `package.json` (steps 1-2 of the [release
    checklist](#versions-and-releases)).
 2. `bun run test` locally (optional, quick).
+   Only for the first version of a new add-on id: set the repository
+   variable `AMO_FIRST_SUBMISSION` to `true` now (see [Migrating to
+   0.4.0](#migrating-to-040)); otherwise make sure it is unset or `false`.
 3. Commit as `chore(release): vX.Y.Z` and tag it:
    `git tag -a vX.Y.Z -m "vX.Y.Z"` (annotated).
 4. Push both: `git push && git push origin vX.Y.Z`. The workflows do the
@@ -574,7 +651,13 @@ contents). Reading the result:
 - `HTTP 401` / `HTTP 403` on the add-on: the credentials belong to an
   account that is not a developer of the add-on.
 - `HTTP 404` on the add-on: the id from `config/manifest.ts` does not exist
-  on AMO or is not visible to the account (see the next section).
+  on AMO or is not visible to the account (see the next section). In
+  first-submission mode this is expected: a notice *does not exist yet: this
+  will be a first submission* instead of a failure.
+- *already exists on AMO, but first-submission mode is on*: the
+  `AMO_FIRST_SUBMISSION` variable (or `new_addon`) was left on after the
+  first submission: delete the variable (a failure in a real release, a
+  warning in a dry run).
 - *X.Y.Z already exists*: in a dry run only a warning, in a real release a
   failure: bump to the next patch version. Deleted versions are not visible
   to this check, but AMO still refuses their numbers.
@@ -582,18 +665,32 @@ contents). Reading the result:
 
 ### First submission of a new add-on id
 
-The workflow is built for new versions of an existing add-on. The very
-first version of a new id (after changing `GECKO_ID`) is submitted **by
-hand** in the Developer Hub: *Submit a New Add-on* > *On your own*
-(unlisted), as in [First install](#first-install). After that, tag pushes
-handle every new version. Until then, a credential check with `new_addon`
-on (*Run workflow*) accepts the missing add-on and reports *does not exist
-yet: this will be a first submission*; without it a missing add-on fails the
-check (and so blocks the signing job). `web-ext sign` submits through AMO's
+The workflow signs new versions of an existing add-on. The very first
+version of a new id (after changing `GECKO_ID`, as in 0.4.0) is submitted
+**by hand** in the Developer Hub: *Submit a New Add-on* > *On your own*
+(unlisted), as in [First install](#first-install) and [Migrating to
+0.4.0](#migrating-to-040). After that, tag pushes handle every new version.
+
+A tag push has no inputs, so the release workflow reads the **repository
+variable `AMO_FIRST_SUBMISSION`** (*Settings > Secrets and variables >
+Actions > Variables*). With the value `true` (first-submission mode; the
+`new_addon` input of *Run workflow* does the same for manual runs):
+
+- the build job adds a notice *First AMO submission* with the manual steps;
+- the credential check still verifies the credentials (profile call), and
+  accepts a `404` for the add-on with the notice *does not exist yet: this
+  will be a first submission*; an add-on that does exist fails a real
+  release (the variable was left on) and is a warning in a dry run;
+- the signing job is **skipped**; the GitHub Release with the zips is
+  published as usual, so you upload its `-firefox.zip` and `-sources.zip`
+  by hand.
+
+Unset or `false` (the normal state): a missing add-on fails the credential
+check, and so blocks the signing job. Delete the variable right after the
+first submission. (`web-ext sign` submits through AMO's
 `PUT /api/v5/addons/addon/{guid}/`, which according to the AMO API docs
-creates the add-on when the id is new, so a manual run with `dry_run` off
-and `new_addon` on would probably create it as well; that path is untested,
-so the manual first submission is the supported one.
+would create a new add-on as well; that path is untested, so the workflow
+does not use it.)
 
 ### When Mozilla rejects or takes long
 
@@ -623,8 +720,9 @@ so the manual first submission is the supported one.
 
 **Name**: MooBox LM (manifest `name`, toolbar title, popup header, settings
 page). Short labels such as the `+ LM` card button stay. The Firefox add-on
-id (`GECKO_ID` in `config/manifest.ts`) keeps its old wording on purpose:
-changing it would make a new add-on.
+id (`GECKO_ID` in `config/manifest.ts`) follows the product name since 0.4.0
+(a one-time change that made a new add-on; see [Migrating to
+0.4.0](#migrating-to-040)).
 
 **Logo**: a cow face in a box. The cow's square head *is* the box (a library
 you put models in), so the MooBox pun sits in the silhouette: side ears and

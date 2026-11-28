@@ -9,7 +9,26 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+### Changed
+
+- The Firefox add-on id is now `moobox-lm@local` (was
+  `lm-civitai-private@local`), matching the product name. **Breaking for
+  existing Firefox installs**: Firefox and addons.mozilla.org treat it as a
+  new add-on, so the installed 0.3.x is not upgraded and its settings do not
+  carry over. Install the new signed `.xpi` next to the old one, enter the
+  backend address and options again, then remove the old extension (README:
+  *Migrating from `lm-civitai-private@local` (0.3.x) to `moobox-lm@local`
+  (0.4.0)*). Chrome and Edge are unaffected (the id is Firefox-only).
+
 ### Internal
+
+- The release workflow supports the first submission of a new add-on id:
+  with the repository variable `AMO_FIRST_SUBMISSION` set to `true` (or the
+  `new_addon` input of a manual run) the AMO credential check still verifies
+  the credentials but accepts an add-on that does not exist on AMO yet, and
+  the signing job is skipped with a notice to submit the first version by
+  hand from the GitHub Release assets. Left on for an add-on that already
+  exists, a real release fails the check. Unset, nothing changes.
 
 - GitHub Actions CI, release and AMO signing workflows. `ci.yml` tests and
   builds every push to `main` and every pull request. `release.yml` turns a
