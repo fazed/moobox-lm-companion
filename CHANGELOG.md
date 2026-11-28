@@ -9,6 +9,21 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+### Changed
+
+- New MooBox LM logo and toolbar icons: a cow face in a box (the cow's
+  square head is the box, with ears, short horns and a muzzle with two
+  nostrils), designed on a 12x12 pixel grid to stay legible at 16 px. It
+  replaces the 0.3.0 horned box. The popup header and the settings page show
+  the new mark in a 32 px tile.
+
+### Internal
+
+- Icon generation: every icon size uses the same placement (glyph at 75% of
+  the tile) instead of per-size snapping; `scripts/icon-render.ts` renders the
+  icon, and tests check that every committed PNG equals a fresh render and
+  that the 16 px icon is symmetric with its glyph inside the 12 px box.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

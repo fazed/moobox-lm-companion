@@ -334,7 +334,8 @@ script runs on civitai.com, civitai.red and civitai.green pages.
 - **Output**: the unpacked add-on is `.output/firefox-mv3/`, the zip is
   `.output/moobox-lm-X.Y.Z-firefox.zip` (X.Y.Z is the
   version in `package.json`). `bun run build:firefox` builds only the folder.
-- **Source layout**: `src/` (extension code), `public/icon/` (icons), `config/manifest.ts` (manifest
+- **Source layout**: `src/` (extension code), `public/icon/` (icons: PNGs pre-rendered from `src/lib/logo.ts` by
+  `bun run icons` and committed; the build copies them unchanged), `config/manifest.ts` (manifest
   fields), `wxt.config.ts` (WXT build config). The code is bundled and
   minified by WXT/Vite; there is no obfuscation.
 
@@ -431,27 +432,38 @@ page). Short labels such as the `+ LM` card button stay. The Firefox add-on
 id `lm-civitai-private@local` keeps its old wording on purpose: changing it
 would make a new add-on.
 
-**Logo**: a box whose lid rises into two short horns. The notch between the
-horns draws an *M* (MooBox), the horns are the cow cue, and the gap under the
-lid makes it read as a box (a library you put models in). It is one flat
-shape in one colour, so it works on any accent, as a favicon and at 16 px.
+**Logo**: a cow face in a box. The cow's square head *is* the box (a library
+you put models in), so the MooBox pun sits in the silhouette: side ears and
+short horns on top, two eyes, and a muzzle panel with two nostrils. It
+replaces the 0.3.0 horned box, which was hard to read, and less so the
+smaller it got. The mark is drawn on a 12x12 pixel grid, one unit per pixel
+of the 16 px toolbar icon, so its stems and holes land on whole pixels at 16,
+32, 48, 96 and 128 px; at 16 px the square head, the horns and the muzzle
+with its nostrils still read as a cow face. It is one flat shape in one
+colour (even-odd fill: the eyes and the muzzle panel are holes), so it works
+on any accent and as a favicon. The popup header and the settings page show
+the same mark, inlined from `src/lib/logo.ts`, in a 32 px tile with a 24 px
+glyph (two pixels per grid unit).
 
-- `assets/logo-mark.svg`: the mark alone, `fill="currentColor"`, 32x32
-  `viewBox`, no size. Use it wherever the colour comes from the context
-  (for example LoRA Manager's header tile: `bg-accent` + `text-on-accent`).
-- `assets/logo-tile.svg`: the app tile, the mark in white at 62.5% (20 of 32
-  units, like the 20 px glyph in LoRA Manager's 32 px header tile) on a
-  rounded square with radius 6 of 32 in the default accent.
+- `assets/logo-mark.svg`: the mark alone, `fill="currentColor"`,
+  `fill-rule="evenodd"`, 32x32 `viewBox`, no size. Use it wherever the
+  colour comes from the context (for example LoRA Manager's header tile:
+  `bg-accent` + `text-on-accent`).
+- `assets/logo-tile.svg`: the app tile, the mark in white with its glyph at
+  75% of the tile (24 of 32 units, a 2 px margin at 16 px) on a rounded
+  square with radius 6 of 32 in the default accent.
 - `public/icon/{16,32,48,96,128}.png`: the tile as extension icons
   (`icons` and `action.default_icon` in both manifests).
 
-Geometry (32 grid): the lid spans x 4-28 and y 3.7-17.5, its horns curl out
-to about x 2 / 30; the notch bottoms out at (16, 13.2); the gap is y 17.5-20;
-the body is x 4-28, y 20-27.5, with 3.5-unit bottom corners. No part is
-thinner than 2 units. The path, for inlining in other projects:
+Geometry: grid point `p` (0..12) maps to the 32 grid as `u = 2 + p * 7/3`,
+so the glyph spans 2..30. In grid units the head is x 2-10 and y 2.4-12
+(bottom corners 1.5), the ears reach x 0 / 12 around y 5, the horn tips
+are at (0.8, 0.2) / (11.2, 0.2), the eyes are 1.2 wide at y 5, and the muzzle
+panel is x 3-9, y 7.6-11 with the nostrils at y 9.3. The mark, for inlining
+in other projects:
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor"><path d="M4 17.5V10.5C4 8.4 3.4 6.2 2.3 4.6Q1.8 3.7 2.9 3.9C5 4.4 6.4 5.8 7.2 7.7L16 13.2L24.8 7.7C25.6 5.8 27 4.4 29.1 3.9Q30.2 3.7 29.7 4.6C28.6 6.2 28 8.4 28 10.5V17.5ZM4 20H28V24Q28 27.5 24.5 27.5H7.5Q4 27.5 4 24Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor" fill-rule="evenodd"><path d="M16 7.6H20.667C22.067 5.5 24.4 3.4 28.133 2.467C28.133 5.733 27.2 8.3 25.333 9.933V11.8C27.667 10.867 30 11.8 30 14.133C30 16.467 27.667 17.4 25.333 16.7V26.5Q25.333 30 21.833 30H10.167Q6.667 30 6.667 26.5V16.7C4.333 17.4 2 16.467 2 14.133C2 11.8 4.333 10.867 6.667 11.8V9.933C4.8 8.3 3.867 5.733 3.867 2.467C7.6 3.4 9.933 5.5 11.333 7.6ZM11.8 19.733H20.2Q23 19.733 23 22.533V24.867Q23 27.667 20.2 27.667H11.8Q9 27.667 9 24.867V22.533Q9 19.733 11.8 19.733ZM12.5 21.95C13.272 21.95 13.9 22.734 13.9 23.7C13.9 24.666 13.272 25.45 12.5 25.45C11.728 25.45 11.1 24.666 11.1 23.7C11.1 22.734 11.728 21.95 12.5 21.95ZM19.5 21.95C20.272 21.95 20.9 22.734 20.9 23.7C20.9 24.666 20.272 25.45 19.5 25.45C18.728 25.45 18.1 24.666 18.1 23.7C18.1 22.734 18.728 21.95 19.5 21.95ZM12.5 12.267C13.272 12.267 13.9 12.894 13.9 13.667C13.9 14.439 13.272 15.067 12.5 15.067C11.728 15.067 11.1 14.439 11.1 13.667C11.1 12.894 11.728 12.267 12.5 12.267ZM19.5 12.267C20.272 12.267 20.9 12.894 20.9 13.667C20.9 14.439 20.272 15.067 19.5 15.067C18.728 15.067 18.1 14.439 18.1 13.667C18.1 12.894 18.728 12.267 19.5 12.267Z"/></svg>
 ```
 
 **Colours**: from the LoRA Manager modern UI's default theme
@@ -460,13 +472,16 @@ thinner than 2 units. The path, for inlining in other projects:
 `#ffffff` for the mark, `--lm-radius-sm` (6 px on a 32 px tile) for the
 corners. Other themes change the accent; the mark follows `currentColor`.
 
-**Regenerate** after changing the mark or the colours in `src/lib/logo.ts`:
-`bun run icons` rewrites both SVGs and the PNGs (`scripts/make-icons.ts`,
-rasterized by the dependency-free `scripts/raster.ts`; no image library, so
-nothing native is needed). At 16 and 32 px the mark is drawn larger (80% of
-the tile) and pixel-snapped so the lid gap stays crisp. Commit the results;
-builds use the committed files. Tests check the PNG sizes and that the SVG
-files match `src/lib/logo.ts`.
+**Regenerate** after changing the mark or the colours in `src/lib/logo.ts`
+(the single source: path, glyph box, 75% placement, colours): `bun run icons`
+rewrites both SVGs and the PNGs (`scripts/make-icons.ts`; the icon is drawn
+by `scripts/icon-render.ts` with the dependency-free rasterizer
+`scripts/raster.ts`, so no image library or native code is needed). Every
+size uses the same placement; the grid makes the small sizes crisp without
+pixel snapping. Commit the results; builds use the committed files. Tests
+pin the mark, check that the SVG files match `src/lib/logo.ts`, that every
+committed PNG equals a fresh render, and that the 16 px icon is symmetric
+with its glyph inside the 12 px box.
 
 ## Permissions
 
@@ -547,6 +562,6 @@ src/
 config/manifest.ts  manifest fields (name, icons, permissions, Firefox add-on id, data consent, minimum Firefox version, zip names)
 assets/           logo-mark.svg, logo-tile.svg (made by bun run icons)
 public/icon/      extension icons 16-128 px (made by bun run icons)
-scripts/          check-release (bun run check:release), make-icons + raster (bun run icons)
+scripts/          check-release (bun run check:release), make-icons + icon-render + raster (bun run icons)
 tests/            vitest (address, URL parsing, Civitai origin, formatting, version state, card status, queue client, sidebar anchor, backend compatibility, request guard, LM links, version display, CHANGELOG.md consistency, manifest fields, release checks, branding)
 ```
