@@ -724,38 +724,40 @@ id (`GECKO_ID` in `config/manifest.ts`) follows the product name since 0.4.0
 (a one-time change that made a new add-on; see [Migrating to
 0.4.0](#migrating-to-040)).
 
-**Logo**: a cow face in a box. The cow's square head *is* the box (a library
-you put models in), so the MooBox pun sits in the silhouette: side ears and
-short horns on top, two eyes, and a muzzle panel with two nostrils. It
-replaces the 0.3.0 horned box, which was hard to read, and less so the
-smaller it got. The mark is drawn on a 12x12 pixel grid, one unit per pixel
-of the 16 px toolbar icon, so its stems and holes land on whole pixels at 16,
-32, 48, 96 and 128 px; at 16 px the square head, the horns and the muzzle
-with its nostrils still read as a cow face. It is one flat shape in one
-colour (even-odd fill: the eyes and the muzzle panel are holes), so it works
-on any accent and as a favicon. The popup header and the settings page show
-the same mark, inlined from `src/lib/logo.ts`, in a 32 px tile with a 24 px
-glyph (two pixels per grid unit).
+**Logo**: the LoRA Manager modern UI brand mark (`ui/src/components/BrandMark.vue`
+in the LoRA Manager fork), so the extension and the app it talks to share one
+logo: a box with two ear points and two eyes, a 24x24 outline glyph. It
+replaces the filled "box cow" of 0.3.1 to 0.4.0. The mark is always
+monochrome: a `currentColor` stroke with no fill and no colours of its own,
+so whatever contains it sets its colour (white on the accent tile here, the
+theme's text colour in the LoRA Manager rail). The popup header and the
+settings page show the same mark, inlined from `src/lib/logo.ts`, in a 32 px
+accent tile with a 26 px glyph box (the size the LoRA Manager rail uses).
 
-- `assets/logo-mark.svg`: the mark alone, `fill="currentColor"`,
-  `fill-rule="evenodd"`, 32x32 `viewBox`, no size. Use it wherever the
-  colour comes from the context (for example LoRA Manager's header tile:
-  `bg-accent` + `text-on-accent`).
-- `assets/logo-tile.svg`: the app tile, the mark in white with its glyph at
-  75% of the tile (24 of 32 units, a 2 px margin at 16 px) on a rounded
-  square with radius 6 of 32 in the default accent.
+- `assets/logo-mark.svg`: the mark alone, exactly as `BrandMark.vue` draws it:
+  `fill="none"`, `stroke="currentColor"`, stroke 1.75, round joins, eyes as
+  round-capped dots of 2.4, 24x24 `viewBox`, no size. Use it wherever the
+  colour comes from the context.
+- `assets/logo-tile.svg`: the app tile, the mark in white with its 24-unit
+  box at 13/16 of the tile (26 of 32 units) on a rounded square with radius
+  6 of 32 in the default accent.
 - `public/icon/{16,32,48,96,128}.png`: the tile as extension icons
   (`icons` and `action.default_icon` in both manifests).
 
-Geometry: grid point `p` (0..12) maps to the 32 grid as `u = 2 + p * 7/3`,
-so the glyph spans 2..30. In grid units the head is x 2-10 and y 2.4-12
-(bottom corners 1.5), the ears reach x 0 / 12 around y 5, the horn tips
-are at (0.8, 0.2) / (11.2, 0.2), the eyes are 1.2 wide at y 5, and the muzzle
-panel is x 3-9, y 7.6-11 with the nostrils at y 9.3. The mark, for inlining
-in other projects:
+Small icon sizes: at 16 px the UI's 1.75/24 stroke would be about one pixel
+wide in a 13 px glyph, with eyes 1.5 px across, too faint for the toolbar.
+So the 16, 32 and 48 px icons keep the same shape but draw the glyph larger
+in the tile, with a thicker outline and bolder eyes, and place it so the box
+sides and bottom sit on pixel centres (crisp one-pixel lines at 16 px):
+outline 1.25 / 2.5 / 3 px and eyes 2.2 / 3.5 / 4.5 px at 16 / 32 / 48 px
+(`SMALL_ICON_GRID` in `src/lib/logo.ts`). The 96 and 128 px icons and both
+SVGs use the UI's geometry unchanged. At 16 px the box and the two eyes read
+clearly; the ear points are soft two-pixel diagonals but still show as ears.
+
+The mark, for inlining in other projects:
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor" fill-rule="evenodd"><path d="M16 7.6H20.667C22.067 5.5 24.4 3.4 28.133 2.467C28.133 5.733 27.2 8.3 25.333 9.933V11.8C27.667 10.867 30 11.8 30 14.133C30 16.467 27.667 17.4 25.333 16.7V26.5Q25.333 30 21.833 30H10.167Q6.667 30 6.667 26.5V16.7C4.333 17.4 2 16.467 2 14.133C2 11.8 4.333 10.867 6.667 11.8V9.933C4.8 8.3 3.867 5.733 3.867 2.467C7.6 3.4 9.933 5.5 11.333 7.6ZM11.8 19.733H20.2Q23 19.733 23 22.533V24.867Q23 27.667 20.2 27.667H11.8Q9 27.667 9 24.867V22.533Q9 19.733 11.8 19.733ZM12.5 21.95C13.272 21.95 13.9 22.734 13.9 23.7C13.9 24.666 13.272 25.45 12.5 25.45C11.728 25.45 11.1 24.666 11.1 23.7C11.1 22.734 11.728 21.95 12.5 21.95ZM19.5 21.95C20.272 21.95 20.9 22.734 20.9 23.7C20.9 24.666 20.272 25.45 19.5 25.45C18.728 25.45 18.1 24.666 18.1 23.7C18.1 22.734 18.728 21.95 19.5 21.95ZM12.5 12.267C13.272 12.267 13.9 12.894 13.9 13.667C13.9 14.439 13.272 15.067 12.5 15.067C11.728 15.067 11.1 14.439 11.1 13.667C11.1 12.894 11.728 12.267 12.5 12.267ZM19.5 12.267C20.272 12.267 20.9 12.894 20.9 13.667C20.9 14.439 20.272 15.067 19.5 15.067C18.728 15.067 18.1 14.439 18.1 13.667C18.1 12.894 18.728 12.267 19.5 12.267Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M3 9 5.5 4 9 7h6l3.5-3L21 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 13h.01M15 13h.01" stroke-linecap="round" stroke-width="2.4"/></svg>
 ```
 
 **Colours**: from the LoRA Manager modern UI's default theme
@@ -765,15 +767,16 @@ in other projects:
 corners. Other themes change the accent; the mark follows `currentColor`.
 
 **Regenerate** after changing the mark or the colours in `src/lib/logo.ts`
-(the single source: path, glyph box, 75% placement, colours): `bun run icons`
-rewrites both SVGs and the PNGs (`scripts/make-icons.ts`; the icon is drawn
-by `scripts/icon-render.ts` with the dependency-free rasterizer
-`scripts/raster.ts`, so no image library or native code is needed). Every
-size uses the same placement; the grid makes the small sizes crisp without
-pixel snapping. Commit the results; builds use the committed files. Tests
-pin the mark, check that the SVG files match `src/lib/logo.ts`, that every
-committed PNG equals a fresh render, and that the 16 px icon is symmetric
-with its glyph inside the 12 px box.
+(the single source: paths, stroke widths, tile placement, small-icon grid,
+colours): `bun run icons` rewrites both SVGs and the PNGs
+(`scripts/make-icons.ts`; the icon is drawn by `scripts/icon-render.ts` with
+the dependency-free rasterizer `scripts/raster.ts`, which strokes the outline
+analytically with round joins and caps, so no image library or native code
+is needed). Commit the results; builds use the committed files. Tests pin
+the mark to `BrandMark.vue`, check that the SVG files match
+`src/lib/logo.ts`, that every committed PNG equals a fresh render, that the
+small sizes stay on the pixel grid, and that the 16 px icon is symmetric with
+crisp sides, an empty inside and solid eyes.
 
 ## Permissions
 

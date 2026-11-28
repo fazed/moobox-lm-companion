@@ -9,14 +9,19 @@ import {
   LOGO_MARK_RATIO,
   LOGO_ON_ACCENT,
   LOGO_TILE_RADIUS,
-  MARK_GLYPH_BOX,
-  MARK_PATH,
+  MARK_BOX_PATH,
+  MARK_EYE_WIDTH,
+  MARK_EYES_PATH,
+  MARK_STROKE_WIDTH,
+  MARK_VIEWBOX,
+  SMALL_ICON_GRID,
   markPlacement,
   markSvg,
+  tilePlacement,
   tileSvg,
 } from '@/lib/logo';
 import { renderIcon } from '../scripts/icon-render';
-import { coverage, crc32, encodePng, parsePath } from '../scripts/raster';
+import { coverage, crc32, encodePng, parsePath, parseSubpaths, strokeCoverage } from '../scripts/raster';
 import { expectedZipNames } from '../scripts/release-checks';
 import { ROOT, listSources, readSource } from './helpers/read-source';
 
@@ -106,13 +111,13 @@ describe('product name', () => {
 });
 
 /**
- * The chosen design (v0.3.1, "box cow"): a square cow head (the head is the
- * box) with side ears, short horns, two eyes and a muzzle panel with two
- * nostrils. Drawn on a 12x12 pixel grid (one unit = one pixel of the 16 px
- * icon) and mapped to the 32 grid as u = 2 + p * 7/3, so the glyph spans 2..30.
+ * The mark (v0.5.0): the LoRA Manager modern UI brand mark,
+ * ui/src/components/BrandMark.vue (LoRA Manager origin/main c59827c9): a box
+ * with two ear points and two eyes, a 24x24 outline glyph in currentColor.
  */
-const BOX_COW_PATH =
-  'M16 7.6H20.667C22.067 5.5 24.4 3.4 28.133 2.467C28.133 5.733 27.2 8.3 25.333 9.933V11.8C27.667 10.867 30 11.8 30 14.133C30 16.467 27.667 17.4 25.333 16.7V26.5Q25.333 30 21.833 30H10.167Q6.667 30 6.667 26.5V16.7C4.333 17.4 2 16.467 2 14.133C2 11.8 4.333 10.867 6.667 11.8V9.933C4.8 8.3 3.867 5.733 3.867 2.467C7.6 3.4 9.933 5.5 11.333 7.6ZM11.8 19.733H20.2Q23 19.733 23 22.533V24.867Q23 27.667 20.2 27.667H11.8Q9 27.667 9 24.867V22.533Q9 19.733 11.8 19.733ZM12.5 21.95C13.272 21.95 13.9 22.734 13.9 23.7C13.9 24.666 13.272 25.45 12.5 25.45C11.728 25.45 11.1 24.666 11.1 23.7C11.1 22.734 11.728 21.95 12.5 21.95ZM19.5 21.95C20.272 21.95 20.9 22.734 20.9 23.7C20.9 24.666 20.272 25.45 19.5 25.45C18.728 25.45 18.1 24.666 18.1 23.7C18.1 22.734 18.728 21.95 19.5 21.95ZM12.5 12.267C13.272 12.267 13.9 12.894 13.9 13.667C13.9 14.439 13.272 15.067 12.5 15.067C11.728 15.067 11.1 14.439 11.1 13.667C11.1 12.894 11.728 12.267 12.5 12.267ZM19.5 12.267C20.272 12.267 20.9 12.894 20.9 13.667C20.9 14.439 20.272 15.067 19.5 15.067C18.728 15.067 18.1 14.439 18.1 13.667C18.1 12.894 18.728 12.267 19.5 12.267Z';
+const BRAND_BOX_PATH = 'M3 9 5.5 4 9 7h6l3.5-3L21 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
+const BRAND_EYES_PATH = 'M9 13h.01M15 13h.01';
+const BRAND_PATHS = `<path d="${BRAND_BOX_PATH}"/><path d="${BRAND_EYES_PATH}" stroke-linecap="round" stroke-width="2.4"/>`;
 
 /** Glyph coverage (0..1) of an icon pixel, from the red channel: accent 0x4f, on-accent 0xff. */
 function glyphCoverage(rgba: Uint8Array, width: number) {
@@ -126,64 +131,90 @@ describe('logo', () => {
     expect(LOGO_TILE_RADIUS).toBe(6);
   });
 
-  it('the mark is the box cow (design E)', () => {
-    expect(MARK_PATH).toBe(BOX_COW_PATH);
-    // head, muzzle panel, two nostrils, two eyes
-    expect(MARK_PATH.match(/M/g)).toHaveLength(6);
+  it('the mark is the LoRA Manager modern UI BrandMark (box with ears and eyes, 1.75 outline, 2.4 eyes)', () => {
+    expect(MARK_BOX_PATH).toBe(BRAND_BOX_PATH);
+    expect(MARK_EYES_PATH).toBe(BRAND_EYES_PATH);
+    expect(MARK_VIEWBOX).toBe(24);
+    expect(MARK_STROKE_WIDTH).toBe(1.75);
+    expect(MARK_EYE_WIDTH).toBe(2.4);
   });
 
-  it('the mark path uses only absolute M/L/H/V/C/Q/Z commands and spans the glyph box 2..30', () => {
-    expect(MARK_PATH).toMatch(/^M[\d. MLHVCQZ]+Z$/);
-    expect(MARK_GLYPH_BOX).toEqual({ min: 2, size: 28 });
-    const pts = parsePath(MARK_PATH).flat();
-    const xs = pts.map(([x]) => x);
-    const ys = pts.map(([, y]) => y);
-    expect(Math.min(...xs)).toBeCloseTo(2, 2);
-    expect(Math.max(...xs)).toBeCloseTo(30, 2);
-    expect(Math.min(...ys)).toBeGreaterThanOrEqual(2);
-    expect(Math.min(...ys)).toBeLessThan(2.5);
-    expect(Math.max(...ys)).toBeCloseTo(30, 2);
+  it('the box is one closed outline spanning x 3..21 and y 4..20; the eyes are two open dots', () => {
+    const box = parseSubpaths(MARK_BOX_PATH);
+    expect(box).toHaveLength(1);
+    expect(box[0]!.closed).toBe(true);
+    const xs = box[0]!.pts.map(([x]) => x);
+    const ys = box[0]!.pts.map(([, y]) => y);
+    expect(Math.min(...xs)).toBeCloseTo(3, 6);
+    expect(Math.max(...xs)).toBeCloseTo(21, 6);
+    expect(Math.min(...ys)).toBeCloseTo(4, 6);
+    expect(Math.max(...ys)).toBeCloseTo(20, 6);
+    const eyes = parseSubpaths(MARK_EYES_PATH);
+    expect(eyes.map((s) => s.closed)).toEqual([false, false]);
+    expect(eyes.map((s) => s.pts[0])).toEqual([
+      [9, 13],
+      [15, 13],
+    ]);
   });
 
   it('the mark is left-right symmetric', () => {
     const size = 64;
-    const cov = coverage(parsePath(MARK_PATH), size, 2);
+    const box = strokeCoverage(parseSubpaths(MARK_BOX_PATH), size, size / 24, 0, 0, MARK_STROKE_WIDTH, 4);
+    const eyes = strokeCoverage(parseSubpaths(MARK_EYES_PATH), size, size / 24, 0, 0, MARK_EYE_WIDTH, 4);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size / 2; x++) {
-        expect(Math.abs(cov[y * size + x]! - cov[y * size + size - 1 - x]!), `${x},${y}`).toBeLessThan(0.02);
+        const m = (i: number) => Math.max(box[i]!, eyes[i]!);
+        expect(Math.abs(m(y * size + x) - m(y * size + size - 1 - x)), `${x},${y}`).toBeLessThan(0.07);
       }
     }
   });
 
-  it('the glyph takes 75% of the tile (12 of 16 px, 24 of 32)', () => {
-    expect(LOGO_MARK_RATIO).toBe(0.75);
-    for (const size of [16, 32, 48, 96, 128]) {
-      const { scale, offset } = markPlacement(size);
-      expect(offset + 2 * scale, `left edge at ${size}`).toBeCloseTo(size / 8, 9);
-      expect(offset + 30 * scale, `right edge at ${size}`).toBeCloseTo((size * 7) / 8, 9);
-    }
-    // one 12-grid unit (7/3 mark units) is a whole pixel at 16 px and two at 32 px
-    expect(markPlacement(16).scale * (7 / 3)).toBeCloseTo(1, 9);
-    expect(markPlacement(32).scale * (7 / 3)).toBeCloseTo(2, 9);
-    expect(markPlacement(32).scale).toBeCloseTo(6 / 7, 9);
-    expect(markPlacement(32).offset).toBeCloseTo(16 / 7, 9);
+  it('the tile places the 24-unit box at 13/16 of the tile (26 of 32 px, as the LoRA Manager rail)', () => {
+    expect(LOGO_MARK_RATIO).toBe(13 / 16);
+    expect(tilePlacement(32)).toEqual({ scale: 26 / 24, dx: 3, dy: 3, stroke: 1.75, eyes: 2.4 });
+    for (const size of [96, 128]) expect(markPlacement(size), `${size}`).toEqual(tilePlacement(size));
   });
 
-  it('assets/logo-mark.svg is the currentColor even-odd mark without a size', async () => {
+  it('the 16, 32 and 48 px icons snap the box to the pixel grid with a thicker stroke and bolder eyes', () => {
+    expect(Object.keys(SMALL_ICON_GRID).map(Number)).toEqual([16, 32, 48]);
+    for (const size of [16, 32, 48]) {
+      const grid = SMALL_ICON_GRID[size]!;
+      const p = markPlacement(size);
+      // box sides (x 3 and 21) and bottom (y 20) on pixel centres, symmetric in the tile
+      expect(3 * p.scale + p.dx, `left side at ${size}`).toBeCloseTo(grid.side, 9);
+      expect(21 * p.scale + p.dx, `right side at ${size}`).toBeCloseTo(size - grid.side, 9);
+      expect(20 * p.scale + p.dy, `bottom at ${size}`).toBeCloseTo(grid.bottom, 9);
+      expect((grid.side * 2) % 2, `side on a pixel centre at ${size}`).toBe(1);
+      expect((grid.bottom * 2) % 2, `bottom on a pixel centre at ${size}`).toBe(1);
+      // same shape, heavier than the UI mark at that scale, and at least as large as the vector tile (within 1%)
+      expect(p.stroke, `stroke at ${size}`).toBeGreaterThan(MARK_STROKE_WIDTH);
+      expect(p.eyes, `eyes at ${size}`).toBeGreaterThan(MARK_EYE_WIDTH);
+      expect(p.scale, `scale at ${size}`).toBeGreaterThan(tilePlacement(size).scale * 0.99);
+      expect(p.stroke * p.scale, `stroke px at ${size}`).toBeCloseTo(grid.stroke, 9);
+      expect(p.eyes * p.scale, `eye px at ${size}`).toBeCloseTo(grid.eyes, 9);
+    }
+    // at 16 px the outline is at least 1.25 px and the eyes 2.2 px wide
+    expect(SMALL_ICON_GRID[16]).toEqual({ side: 2.5, bottom: 13.5, stroke: 1.25, eyes: 2.2 });
+  });
+
+  it('assets/logo-mark.svg is the monochrome currentColor outline mark without a size', async () => {
     const svg = await readSource('assets/logo-mark.svg');
     expect(svg.trim()).toBe(markSvg().trim());
     expect(svg.trim()).toBe(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor" fill-rule="evenodd"><path d="${BOX_COW_PATH}"/></svg>`,
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">' +
+        `${BRAND_PATHS}</svg>`,
     );
-    expect(svg).not.toMatch(/\b(width|height)=/);
+    expect(svg).not.toMatch(/\s(width|height)=/);
+    expect(svg).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 
-  it('assets/logo-tile.svg is the white mark at 75% on the accent tile', async () => {
+  it('assets/logo-tile.svg is the white outline mark on the accent tile', async () => {
     const svg = await readSource('assets/logo-tile.svg');
     expect(svg.trim()).toBe(tileSvg().trim());
     expect(svg.trim()).toBe(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#4f46e5"/>' +
-        `<path transform="translate(2.2857 2.2857) scale(0.8571)" fill="#ffffff" fill-rule="evenodd" d="${BOX_COW_PATH}"/></svg>`,
+        '<g transform="translate(3 3) scale(1.0833)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round">' +
+        `${BRAND_PATHS}</g></svg>`,
     );
   });
 
@@ -196,21 +227,27 @@ describe('logo', () => {
     expect(options).toMatch(/logoTile\(\)/);
   });
 
-  it('the inline logo is decorative (aria-hidden), even-odd and cropped to the glyph box', async () => {
+  it('the inline logo is decorative (aria-hidden) and a currentColor outline with no colours of its own', async () => {
     const src = await readSource('src/lib/logo.ts');
-    expect(src).toMatch(/'aria-hidden', 'true'/);
-    expect(src).toMatch(/'fill-rule', 'evenodd'/);
-    expect(src).toMatch(/setAttribute\('viewBox', GLYPH_VIEWBOX\)/);
-    expect(src).toMatch(/const GLYPH_VIEWBOX = `\$\{MARK_GLYPH_BOX\.min\} \$\{MARK_GLYPH_BOX\.min\} \$\{MARK_GLYPH_BOX\.size\} \$\{MARK_GLYPH_BOX\.size\}`/);
+    const inline = src.slice(src.indexOf('export function logoTile'));
+    expect(inline).toMatch(/'aria-hidden', 'true'/);
+    expect(inline).toMatch(/setAttribute\('viewBox', `0 0 \$\{MARK_VIEWBOX\} \$\{MARK_VIEWBOX\}`\)/);
+    expect(inline).toMatch(/setAttribute\('fill', 'none'\)/);
+    expect(inline).toMatch(/setAttribute\('stroke', 'currentColor'\)/);
+    expect(inline).toMatch(/setAttribute\('stroke-linejoin', 'round'\)/);
+    expect(inline).toMatch(/setAttribute\('stroke-linecap', 'round'\)/);
+    expect(inline).not.toMatch(/#[0-9a-f]{3,6}\b|LOGO_ACCENT|LOGO_ON_ACCENT/i);
   });
 
-  it('the UI tiles are 32 px with a 24 px glyph (75%, two pixels per grid unit)', async () => {
+  it('the UI tiles are 32 px with a 26 px glyph box that takes the tile colour', async () => {
     const popup = await readSource('src/entrypoints/popup/style.css');
     const tile = popup.match(/\.logo-tile \{[^}]*\}/)?.[0] ?? '';
     expect(tile).toMatch(/width: 32px;/);
     expect(tile).toMatch(/height: 32px;/);
     expect(tile).toMatch(/border-radius: 6px;/);
-    expect(popup).toMatch(/\.logo-tile svg \{ width: 24px; height: 24px;/);
+    expect(tile).toMatch(/color: #ffffff;/);
+    expect(popup).toMatch(/\.logo-tile svg \{ width: 26px; height: 26px;/);
+    expect(32 * LOGO_MARK_RATIO).toBe(26);
     const options = await readSource('src/entrypoints/options/style.css');
     // the settings page uses the shared tile rule from the popup stylesheet, no override
     expect(options).not.toMatch(/\.logo-tile/);
@@ -247,7 +284,7 @@ describe('extension icons', () => {
     }
   });
 
-  it('16 px: a symmetric white glyph inside the 12 px glyph box', async () => {
+  it('16 px: a symmetric white outline glyph with a margin', async () => {
     const { readFileSync } = await fs();
     const { width, rgba } = await pngPixels(readFileSync(new URL('public/icon/16.png', ROOT)));
     const cov = glyphCoverage(rgba, width);
@@ -255,30 +292,38 @@ describe('extension icons', () => {
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
         const c = cov(x, y);
-        if (x < 2 || x > 13 || y < 2 || y > 13) expect(c, `margin pixel ${x},${y}`).toBeCloseTo(0, 2);
+        if (x < 1 || x > 14 || y < 3 || y > 14) expect(c, `margin pixel ${x},${y}`).toBeCloseTo(0, 2);
         if (c >= 0.5) solid++;
         expect(Math.abs(c - cov(15 - x, y)), `mirror of ${x},${y}`).toBeLessThan(0.02);
       }
     }
-    // a cow head with holes for the eyes and the muzzle: well under the 144 px of the box
-    expect(solid).toBeGreaterThan(55);
-    expect(solid).toBeLessThan(115);
+    // an outline with two eyes: far less than the filled 12x11 box
+    expect(solid).toBeGreaterThan(35);
+    expect(solid).toBeLessThan(70);
   });
 
-  it('16 px: the head sides sit on whole pixels (columns 4 and 11 solid, 3 and 12 empty at the muzzle rows)', async () => {
+  it('16 px: the box sides and bottom are crisp one-pixel lines, the inside is empty, the eyes are solid', async () => {
     const { readFileSync } = await fs();
     const { width, rgba } = await pngPixels(readFileSync(new URL('public/icon/16.png', ROOT)));
     const cov = glyphCoverage(rgba, width);
-    // head sides at p = 2 and 10 (pixels 4 and 11), rows 9-11 (p 7..10)
-    for (const y of [9, 10, 11]) {
-      expect(cov(4, y), `4,${y}`).toBeGreaterThan(0.95);
-      expect(cov(11, y), `11,${y}`).toBeGreaterThan(0.95);
-      expect(cov(3, y), `3,${y}`).toBeLessThan(0.05);
-      expect(cov(12, y), `12,${y}`).toBeLessThan(0.05);
+    for (let y = 7; y <= 12; y++) {
+      expect(cov(2, y), `left side 2,${y}`).toBeGreaterThan(0.95);
+      expect(cov(13, y), `right side 13,${y}`).toBeGreaterThan(0.95);
+      expect(cov(4, y), `inside 4,${y}`).toBeLessThan(0.15);
+      expect(cov(0, y), `outside 0,${y}`).toBeLessThan(0.05);
     }
+    for (let x = 3; x <= 12; x++) expect(cov(x, 13), `bottom ${x},13`).toBeGreaterThan(0.95);
+    // eyes at about (6.2, 9.2) and (9.8, 9.2), with a gap between them
+    expect(cov(6, 9)).toBeGreaterThan(0.95);
+    expect(cov(9, 9)).toBeGreaterThan(0.95);
+    expect(cov(7, 10)).toBeLessThan(0.05);
+    expect(cov(8, 10)).toBeLessThan(0.05);
+    // ear points rise above the top bar (row 5)
+    expect(cov(3, 3) + cov(4, 3)).toBeGreaterThan(0.9);
+    expect(cov(7, 3)).toBeLessThan(0.05);
   });
 
-  it('bun run icons regenerates them with the same placement as the SVG tile', async () => {
+  it('bun run icons regenerates them from the same placement as the code', async () => {
     const pkg = JSON.parse(await readSource('package.json')) as { scripts: Record<string, string> };
     expect(pkg.scripts.icons).toBe('bun scripts/make-icons.ts');
     expect(await readSource('scripts/icon-render.ts')).toMatch(/markPlacement\(size\)/);
@@ -308,6 +353,26 @@ describe('rasterizer', () => {
     const ring = coverage(parsePath('M0 0H3V3H0ZM1 1H2V2H1Z'), 3, 1);
     expect(ring[4]).toBeCloseTo(0);
     expect(ring[0]).toBeCloseTo(1);
+  });
+
+  it('parses relative line-tos after M and elliptical arcs', () => {
+    const [sub] = parseSubpaths('M0 0 2 0a1 1 0 0 1 1 1v1');
+    expect(sub!.closed).toBe(false);
+    expect(sub!.pts[1]).toEqual([2, 0]);
+    expect(sub!.pts.at(-1)).toEqual([3, 2]);
+    // the arc is the quarter circle around (2, 1)
+    for (const [x, y] of sub!.pts.slice(1, -1)) expect(Math.hypot(x - 2, y - 1)).toBeCloseTo(1, 9);
+  });
+
+  it('strokes a line and a zero-length round-capped dot', () => {
+    // a 2-unit wide horizontal line along y = 2 covers rows 1 and 2 fully, nothing else
+    const line = strokeCoverage(parseSubpaths('M0 2H4'), 4, 1, 0, 0, 2);
+    expect([...line.subarray(4, 12)].every((c) => c > 0.99)).toBe(true);
+    expect([...line.subarray(0, 4), ...line.subarray(12)].every((c) => c < 0.01)).toBe(true);
+    // a dot of diameter 2 centred on (2, 2): about pi of the 4 middle pixels
+    const dot = strokeCoverage(parseSubpaths('M2 2h0'), 4, 1, 0, 0, 2);
+    const total = dot.reduce((a, b) => a + b, 0);
+    expect(total).toBeCloseTo(Math.PI, 1);
   });
 });
 

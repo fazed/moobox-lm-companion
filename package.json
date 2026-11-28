@@ -2,7 +2,7 @@
   "name": "lora-manager-browser-extension",
   "description": "Private Civitai companion for the ComfyUI LoRA Manager backend",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "scripts": {
     "dev": "wxt",

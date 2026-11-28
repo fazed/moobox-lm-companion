@@ -9,6 +9,27 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-28
+
+### Changed
+
+- New logo: the extension now uses the LoRA Manager modern UI brand mark (a
+  box with two ear points and two eyes, a 24x24 outline glyph), replacing the
+  filled box cow. The mark is monochrome `currentColor` with no colours of
+  its own; the popup header and the settings page show it in white on the
+  indigo tile, and the toolbar and store icons keep the indigo tile with a
+  white glyph. The 16, 32 and 48 px icons draw the same shape larger, with a
+  thicker outline and bolder eyes snapped to the pixel grid, so it stays
+  legible on the toolbar.
+
+### Internal
+
+- The icon rasterizer (`scripts/raster.ts`) parses SVG arcs and strokes paths
+  analytically (round joins and caps); `bun run icons` regenerates
+  `assets/logo-mark.svg`, `assets/logo-tile.svg` and `public/icon/*.png` from
+  the new mark. Tests pin the mark to `BrandMark.vue`, the small-icon pixel
+  grid and the 16 px rendering.
+
 ## [0.4.1] - 2026-11-28
 
 ### Fixed
@@ -193,7 +214,8 @@ ComfyUI LoRA Manager backend (fork with a server-side download queue).
 - English user interface throughout.
 - Unit tests (vitest) and Bun-based builds for Chrome and Firefox.
 
-[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.3.0...v0.3.1
