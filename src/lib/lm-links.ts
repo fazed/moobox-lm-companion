@@ -1,28 +1,14 @@
 /**
- * Links into LoRA Manager's own web UI (pure, unit tested).
+ * Links into MooBox LM's own web UI (pure, unit tested).
  *
- * Two UIs can exist on a backend:
- * - classic: server-rendered pages at /loras, /checkpoints, /embeddings
- *   (every LoRA Manager version). No deep links for settings, organize or a
- *   single model, so those open the LoRAs page and a hint says where to click.
- * - modern (fork): a single-page app at /lm-ui/ with routes /lm-ui/loras,
- *   /lm-ui/settings, /lm-ui/downloads, /lm-ui/search?q=… and
- *   /lm-ui/<library>?open=<file_path> (opens a model's detail drawer).
- *
- * The interface preference is 'auto' by default: modern when the backend
- * serves /lm-ui/ (probed by the background), else classic.
+ * MooBox LM serves a single-page app at /lm-ui/ with routes /lm-ui/loras,
+ * /lm-ui/settings, /lm-ui/downloads, /lm-ui/search?q=... and
+ * /lm-ui/<library>?open=<file_path> (opens a model's detail drawer). The
+ * extension supports only this backend, so links always open /lm-ui/.
  */
 
-/** Stored preference. */
-export type LmInterfacePref = 'auto' | 'modern' | 'classic';
-/** Interface the links actually use. */
-export type LmInterface = 'modern' | 'classic';
-/** Result of probing `<backend>/lm-ui/` (see LmApi.probeModernUi). */
-export type ModernUiAvailability = 'available' | 'missing' | 'unknown';
 /** Library page of a model type. */
 export type LibraryPrefix = 'loras' | 'checkpoints' | 'embeddings';
-
-export const LM_INTERFACE_PREFS: readonly LmInterfacePref[] = ['auto', 'modern', 'classic'];
 
 /** Library page of a check-models-exist `modelType`; null for types without one (other, workflow). */
 export function libraryPrefix(modelType: string | null | undefined): LibraryPrefix | null {
@@ -41,38 +27,7 @@ export function libraryPrefix(modelType: string | null | undefined): LibraryPref
   }
 }
 
-export function sanitizeInterfacePref(value: unknown): LmInterfacePref {
-  return typeof value === 'string' && (LM_INTERFACE_PREFS as readonly string[]).includes(value)
-    ? (value as LmInterfacePref)
-    : 'auto';
-}
-
-/**
- * Interface to link to. A backend known to lack /lm-ui/ always gets the
- * classic UI (also when 'modern' was chosen), so links never break. With
- * 'auto', an unknown probe result (backend not answering) also means
- * classic: those pages exist on every LoRA Manager.
- */
-export function resolveInterface(pref: LmInterfacePref, availability: ModernUiAvailability): LmInterface {
-  if (pref === 'classic' || availability === 'missing') return 'classic';
-  if (pref === 'modern') return 'modern';
-  return availability === 'available' ? 'modern' : 'classic';
-}
-
-/** One line for the options page: what was detected and what the links open. */
-export function interfaceStatusText(pref: LmInterfacePref, availability: ModernUiAvailability, ui: LmInterface): string {
-  const detected =
-    availability === 'available'
-      ? 'This LoRA Manager serves the modern interface (/lm-ui/).'
-      : availability === 'missing'
-        ? 'This LoRA Manager has no modern interface (/lm-ui/ not found or not built).'
-        : 'Could not reach LoRA Manager to check for the modern interface.';
-  const opens = ui === 'modern' ? 'Links open the modern interface.' : 'Links open the classic pages.';
-  const fallback = pref === 'modern' && ui === 'classic' ? ' (Modern is selected, so they switch to it once /lm-ui/ is available.)' : '';
-  return `${detected} ${opens}${fallback}`;
-}
-
-const MODERN_MOUNT = '/lm-ui';
+const UI_MOUNT = '/lm-ui';
 
 function at(backendUrl: string, path: string): string {
   return new URL(path, backendUrl).toString();
@@ -84,53 +39,34 @@ function query(params: Record<string, string>): string {
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
-/** Classic LoRAs page on the configured backend. */
-export function lmPageUrl(backendUrl: string): string {
-  return at(backendUrl, '/loras');
-}
-
 export interface LmLinks {
   /** The LoRA library. */
   library: string;
-  /** LoRA Manager's own settings. */
+  /** MooBox LM's own settings. */
   settings: string;
   /** Download queue and history. */
   downloads: string;
-  /** Where auto organize starts (no dedicated route in either UI). */
+  /** Where auto organize starts (no dedicated route). */
   organize: string;
 }
 
-export function lmLinks(backendUrl: string, ui: LmInterface): LmLinks {
-  if (ui === 'modern') {
-    const library = at(backendUrl, `${MODERN_MOUNT}/loras`);
-    return {
-      library,
-      settings: at(backendUrl, `${MODERN_MOUNT}/settings`),
-      downloads: at(backendUrl, `${MODERN_MOUNT}/downloads`),
-      organize: library,
-    };
-  }
-  const page = lmPageUrl(backendUrl);
-  return { library: page, settings: page, downloads: page, organize: page };
+export function lmLinks(backendUrl: string): LmLinks {
+  const library = at(backendUrl, `${UI_MOUNT}/loras`);
+  return {
+    library,
+    settings: at(backendUrl, `${UI_MOUNT}/settings`),
+    downloads: at(backendUrl, `${UI_MOUNT}/downloads`),
+    organize: library,
+  };
 }
 
 /** Where to click once the settings link has opened. */
-export function settingsHint(ui: LmInterface): string {
-  return ui === 'modern'
-    ? 'opens the Settings page of LoRA Manager. Parallel queue downloads and the folder and file name templates are on the Downloads tab, default download folders on the Library & folders tab.'
-    : 'click the gear icon at the top right of LoRA Manager. Parallel queue downloads are under General > Downloads, default download folders under Library > Default Roots, folder and filename templates and auto organize options under Organization.';
-}
+export const LM_SETTINGS_HINT =
+  'opens the Settings page of MooBox LM. Parallel queue downloads and the folder and file name templates are on the Downloads tab, default download folders on the Library & folders tab.';
 
 /** Where to click once the organize link has opened. */
-export function organizeHint(ui: LmInterface): string {
-  return ui === 'modern'
-    ? 'on the LoRAs (or Checkpoints/Embeddings) page, open the Tools menu in the toolbar and choose "Organize…" (on a phone it is in the Filters sheet).'
-    : 'on the LoRAs (or Checkpoints/Embeddings) page, click Bulk in the toolbar, select models (Ctrl+A selects the visible models), then right-click and choose "Auto-Organize Selected".';
-}
-
-/** Kept for callers that only know the classic UI. */
-export const LM_SETTINGS_HINT = settingsHint('classic');
-export const LM_AUTO_ORGANIZE_HINT = organizeHint('classic');
+export const LM_AUTO_ORGANIZE_HINT =
+  'on the LoRAs (or Checkpoints/Embeddings) page, open the Tools menu in the toolbar and choose "Organize…" (on a phone it is in the Filters sheet).';
 
 /** What the extension knows about a model in the library. */
 export interface ModelTarget {
@@ -149,23 +85,21 @@ export interface ModelLink {
 }
 
 /**
- * Link that shows one model in LoRA Manager. Modern UI: its detail drawer
- * when the file path is known, else a search for its name. Classic UI: the
- * library page of its type (the classic UI has no model deep link).
+ * Link that shows one model in MooBox LM: its detail drawer when the file
+ * path is known, else a search for its name.
  */
-export function modelLink(backendUrl: string, ui: LmInterface, target: ModelTarget): ModelLink {
+export function modelLink(backendUrl: string, target: ModelTarget): ModelLink {
   const name = target.modelName.trim();
-  if (ui === 'classic') return { url: at(backendUrl, `/${target.prefix ?? 'loras'}`), kind: 'library' };
   if (target.prefix && target.filePath) {
-    // The modern UI keys models by their forward-slash path.
+    // The UI keys models by their forward-slash path.
     const open = target.filePath.replace(/\\/g, '/');
-    return { url: at(backendUrl, `${MODERN_MOUNT}/${target.prefix}${query({ open })}`), kind: 'open' };
+    return { url: at(backendUrl, `${UI_MOUNT}/${target.prefix}${query({ open })}`), kind: 'open' };
   }
   if (name) {
-    const path = target.prefix ? `${MODERN_MOUNT}/${target.prefix}${query({ q: name })}` : `${MODERN_MOUNT}/search${query({ q: name })}`;
+    const path = target.prefix ? `${UI_MOUNT}/${target.prefix}${query({ q: name })}` : `${UI_MOUNT}/search${query({ q: name })}`;
     return { url: at(backendUrl, path), kind: 'search' };
   }
-  return { url: at(backendUrl, `${MODERN_MOUNT}/${target.prefix ?? 'loras'}`), kind: 'library' };
+  return { url: at(backendUrl, `${UI_MOUNT}/${target.prefix ?? 'loras'}`), kind: 'library' };
 }
 
 /**

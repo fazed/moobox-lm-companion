@@ -59,10 +59,10 @@ export function needsRuntimePermission(baseUrl: string): boolean {
 
 /** Hint under the address field when the address uses a hostname (see hostCheckHint). */
 export const HOST_CHECK_HINT =
-  "If LoRA Manager refuses the connection with 'Host not allowed', add this hostname to LoRA Manager's allowed_hosts setting or use the IP address.";
+  "If MooBox LM refuses the connection with 'Host not allowed', add this hostname to MooBox LM's allowed_hosts setting or use the IP address.";
 
 /**
- * LoRA Manager's Host check always allows IP addresses, `localhost` and
+ * MooBox LM's Host check always allows IP addresses, `localhost` and
  * `*.localhost`; any other hostname must be in its `allowed_hosts` setting.
  * Returns the hint for such an address, else null (also for invalid input).
  */

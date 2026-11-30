@@ -1,5 +1,5 @@
 /**
- * LoRA Manager panel on Civitai model pages. Rendered in a shadow root so
+ * MooBox LM panel on Civitai model pages. Rendered in a shadow root so
  * Civitai's styles cannot leak in. The content script places the host inline
  * in Civitai's right sidebar when it can find a stable anchor there, and
  * falls back to a fixed floating panel otherwise.
@@ -363,8 +363,8 @@ export class ModelPanel {
   }
 
   /**
-   * Open this model in LoRA Manager (new tab, opened by the background).
-   * The background finds the local file for the modern UI's detail drawer;
+   * Open this model in MooBox LM (new tab, opened by the background).
+   * The background finds the local file for the MooBox LM UI's detail drawer;
    * the version shown on the page is preferred when it is in the library.
    */
   private async openInLm(): Promise<void> {
@@ -381,7 +381,7 @@ export class ModelPanel {
         modelName: this.status?.modelName || this.page?.modelName || '',
       });
     } catch (err) {
-      this.message = `Could not open LoRA Manager: ${(err as Error).message}`;
+      this.message = `Could not open MooBox LM: ${(err as Error).message}`;
       this.messageIsError = true;
     } finally {
       this.opening = false;
@@ -432,10 +432,10 @@ export class ModelPanel {
         class: 'link open-lm',
         type: 'button',
         hidden: true,
-        title: 'Show this model in LoRA Manager (opens a new tab)',
+        title: 'Show this model in MooBox LM (opens a new tab)',
         onclick: () => void this.openInLm(),
       },
-      'Open in LoRA Manager',
+      'Open in MooBox LM',
     );
     const msg = () => h('div', { class: 'msg', hidden: true });
     const el = {
@@ -449,7 +449,7 @@ export class ModelPanel {
       unsupported: msg(),
       versionsError: msg(),
       others: msg(),
-      // Results of Download / Open in LoRA Manager are announced.
+      // Results of Download / Open in MooBox LM are announced.
       message: h('div', { class: 'msg', hidden: true, role: 'status' }),
     };
     el.panel.append(
@@ -462,7 +462,7 @@ export class ModelPanel {
             this.render();
           },
         },
-        h('b', {}, 'LoRA Manager'),
+        h('b', {}, 'MooBox LM'),
         headBadge,
         arrow,
       ),
@@ -548,11 +548,11 @@ export class ModelPanel {
     const disabled = offline || this.working || !!unsupported || n === 0;
     el.download.disabled = disabled;
     const nothing = el.list.hidden ? 'This version is already in the library or queue' : 'Check a version that is not in the library or queue';
-    el.download.title = n === 0 && !offline ? nothing : 'Add to the end of the LoRA Manager queue';
+    el.download.title = n === 0 && !offline ? nothing : 'Add to the end of the MooBox LM queue';
     // Only for models with local files: there is something to show.
     el.openLm.hidden = offline || !st || st.libraryVersionIds.length === 0;
 
-    setMsg(el.unsupported, unsupported ? `Type not supported by LoRA Manager (${st.reason ?? st.modelType ?? ''})` : null, true);
+    setMsg(el.unsupported, unsupported ? `Type not supported by MooBox LM (${st.reason ?? st.modelType ?? ''})` : null, true);
     setMsg(
       el.versionsError,
       st?.error && !versions.length ? `Version list unavailable (${st.error}); using the version from the URL.` : null,

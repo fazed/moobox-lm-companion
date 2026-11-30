@@ -165,7 +165,7 @@ describe('store/amo-reviewer-notes.txt', () => {
     expect(text).not.toContain(pkg.version);
     expect(text).not.toMatch(/moobox-lm-\d/);
     for (const needle of [
-      'LoRA Manager',
+      'MooBox LM',
       'civitai.com',
       'civitai.red',
       'civitai.green',

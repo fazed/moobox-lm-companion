@@ -1,4 +1,4 @@
-/** Shapes returned by the LoRA Manager backend (subset we use). */
+/** Shapes returned by the MooBox LM backend (subset we use). */
 
 export type QueueStatus = 'queued' | 'waiting' | 'downloading' | 'paused' | string;
 export type HistoryStatus = 'completed' | 'failed' | 'canceled' | 'skipped' | string;
@@ -24,7 +24,7 @@ export interface QueueItem {
   started_at: number | null;
   completed_at: number | null;
   /**
-   * Destination chosen in the modern UI's download dialog (JSON string:
+   * Destination chosen in the MooBox LM UI's download dialog (JSON string:
    * model_root, relative_path, use_default_paths); null = default root and
    * path template. Absent on backends before the `destination` column.
    */

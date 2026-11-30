@@ -1,5 +1,5 @@
 /**
- * Opening LoRA Manager (backend) pages from the extension.
+ * Opening MooBox LM (backend) pages from the extension.
  *
  * ComfyUI's own origin check (origin_only_middleware in ComfyUI's server.py)
  * answers HTTP 403 to every request with `Sec-Fetch-Site: cross-site`. In
@@ -164,7 +164,7 @@ describe('static guard: backend navigations go through openBackendLink', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('popup LoRA Manager links keep their href and intercept click + auxclick', async () => {
+  it('popup MooBox LM links keep their href and intercept click + auxclick', async () => {
     const main = await readSource('src/entrypoints/popup/main.ts');
     const fn = extractFunction(main, 'lmLink');
     expect(fn).toMatch(/h\('a', \{[^}]*\bhref\b/);
@@ -174,7 +174,7 @@ describe('static guard: backend navigations go through openBackendLink', () => {
     expect(main).toMatch(/backendLinkHandler\(/);
   });
 
-  it('options page and background open LoRA Manager via the helper', async () => {
+  it('options page and background open MooBox LM via the helper', async () => {
     for (const f of ['src/entrypoints/options/main.ts', 'src/background/lm-ui.ts']) {
       expect(await readSource(f), f).toMatch(/openBackendLink\(/);
     }

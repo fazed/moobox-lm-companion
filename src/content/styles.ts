@@ -131,7 +131,7 @@ button.link {
   background: none; border: 0; border-radius: var(--lm-radius); padding: 2px 6px;
 }
 button.link:hover { text-decoration: underline; }
-/* "Open in LoRA Manager": a quiet text link under the Download button. */
+/* "Open in MooBox LM": a quiet text link under the Download button. */
 .foot button.open-lm { justify-self: center; font-size: var(--mantine-font-size-xs, 12px); }
 .foot button.open-lm[aria-busy="true"] { cursor: progress; color: var(--lm-dimmed); }
 

@@ -5,7 +5,7 @@
 import { browser } from 'wxt/browser';
 import { ClassifiedError, classifyError, describeMessagingError, errorFields, type ErrorFields } from './error-kind';
 import type { BatchItemResult } from './enqueue-batch';
-import type { LmInterface, LmInterfacePref, ModelLink, ModernUiAvailability } from './lm-links';
+import type { ModelLink } from './lm-links';
 import { withTimeout } from './with-timeout';
 import type { DownloadProgress, HistoryItem, LibraryState, QueueItem, QueueStats, QueueWorkerState, RemoteVersionStatus } from './types';
 
@@ -82,20 +82,8 @@ export type Request =
    * item (`results[i].error`), in the order of `items`.
    */
   | { type: 'enqueue-many'; items: EnqueueItem[] }
-  /**
-   * Which LoRA Manager UI links use (probes /lm-ui/, cached). `force`
-   * probes again (options page "Test connection").
-   */
-  | { type: 'lm-interface'; force?: boolean }
-  /** Open a library model in LoRA Manager in a new tab (model panel). */
+  /** Open a library model in MooBox LM in a new tab (model panel). */
   | { type: 'open-in-lm'; modelId: number; versionId: number | null; modelName: string };
-
-export interface LmInterfaceInfo {
-  backendUrl: string;
-  pref: LmInterfacePref;
-  availability: ModernUiAvailability;
-  ui: LmInterface;
-}
 
 export interface EnqueueItem {
   modelId: number;
@@ -118,7 +106,6 @@ export interface ResponseMap {
   'cards-status': Record<number, CardStatus>;
   enqueue: { ok: true; duplicate: boolean; downloadId: string };
   'enqueue-many': { results: BatchItemResult[] };
-  'lm-interface': LmInterfaceInfo;
   'open-in-lm': ModelLink;
 }
 

@@ -1,19 +1,31 @@
 /**
  * A tiny, dependency-free vector rasterizer and PNG encoder for the logo.
  *
- * Fills SVG path data (M/L/H/V/C/Q/Z, absolute and relative) with the
- * even-odd rule and anti-aliases it: exact horizontal span coverage per
- * pixel, 16 sub-rows per pixel row. Deterministic: the same input always
- * gives the same bytes. Used by scripts/make-icons.ts (`bun run icons`).
+ * Fills SVG path data (M/L/H/V/C/Q/A/Z, absolute and relative; arcs are
+ * circular) with the even-odd rule and anti-aliases it: exact horizontal
+ * span coverage per pixel, 16 sub-rows per pixel row. Strokes (round joins
+ * and caps) are sampled on a sub-pixel grid. Deterministic: the same input
+ * always gives the same bytes. Used by scripts/make-icons.ts (`bun run icons`).
  */
 
 export type Pt = [number, number];
 export type Rgb = [number, number, number];
 
+/** A flattened subpath; `closed` when it ended with Z. */
+export interface Subpath {
+  pts: Pt[];
+  closed: boolean;
+}
+
 /** Flatten SVG path data into closed polygons (one per subpath). */
 export function parsePath(d: string, curveSteps = 24): Pt[][] {
-  const tokens = d.match(/[MLHVCQZmlhvcqz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
-  const polys: Pt[][] = [];
+  return parseSubpaths(d, curveSteps).map((sp) => sp.pts);
+}
+
+/** Flatten SVG path data into subpaths, keeping whether each one is closed. */
+export function parseSubpaths(d: string, curveSteps = 24): Subpath[] {
+  const tokens = d.match(/[MLHVCQAZmlhvcqaz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
+  const polys: Subpath[] = [];
   let cur: Pt[] = [];
   let x = 0;
   let y = 0;
@@ -22,8 +34,8 @@ export function parsePath(d: string, curveSteps = 24): Pt[][] {
   let cmd = '';
   let i = 0;
   const num = () => Number(tokens[i++]);
-  const flush = () => {
-    if (cur.length > 1) polys.push(cur);
+  const flush = (closed = false) => {
+    if (cur.length > 1) polys.push({ pts: cur, closed });
     cur = [];
   };
   while (i < tokens.length) {
@@ -32,7 +44,7 @@ export function parsePath(d: string, curveSteps = 24): Pt[][] {
       cmd = t;
       i++;
       if (cmd === 'Z' || cmd === 'z') {
-        flush();
+        flush(true);
         x = sx;
         y = sy;
         continue;
@@ -92,6 +104,32 @@ export function parsePath(d: string, curveSteps = 24): Pt[][] {
             v * v * s[0] + 2 * v * u * c[0] + u * u * e[0],
             v * v * s[1] + 2 * v * u * c[1] + u * u * e[1],
           ]);
+        }
+        [x, y] = e;
+        break;
+      }
+      case 'A': {
+        const r = num();
+        num(); // ry: arcs are circular
+        num(); // x-axis rotation: irrelevant for a circle
+        const large = num() !== 0;
+        const sweep = num() !== 0;
+        const e: Pt = [ox + num(), oy + num()];
+        const hx = (x - e[0]) / 2;
+        const hy = (y - e[1]) / 2;
+        const d2 = hx * hx + hy * hy;
+        const rr = Math.max(r, Math.sqrt(d2));
+        const coef = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, (rr * rr - d2) / d2));
+        const cx = coef * hy + (x + e[0]) / 2;
+        const cy = -coef * hx + (y + e[1]) / 2;
+        const a0 = Math.atan2((hy - (-coef * hx)) / rr, (hx - coef * hy) / rr);
+        const a1 = Math.atan2((-hy - (-coef * hx)) / rr, (-hx - coef * hy) / rr);
+        let da = a1 - a0;
+        if (!sweep && da > 0) da -= 2 * Math.PI;
+        if (sweep && da < 0) da += 2 * Math.PI;
+        for (let k = 1; k <= curveSteps; k++) {
+          const a = a0 + (da * k) / curveSteps;
+          cur.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]);
         }
         [x, y] = e;
         break;
@@ -156,6 +194,51 @@ export function coverage(polys: Pt[][], size: number, scale: number, dx = 0, dy 
     }
   }
   for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i]!);
+  return out;
+}
+
+/**
+ * Coverage (0..1 per pixel) of a stroke of `width` (path units) with round
+ * joins and caps along `subpaths`, mapped like `coverage`. Each pixel is
+ * sampled on a `sub` x `sub` grid: a sample counts when it lies within half
+ * the stroke width of a segment.
+ */
+export function strokeCoverage(subpaths: Subpath[], width: number, size: number, scale: number, dx = 0, dy = 0, sub = 8): Float32Array {
+  const out = new Float32Array(size * size);
+  const r = (width * scale) / 2;
+  const segs: [number, number, number, number][] = [];
+  for (const { pts, closed } of subpaths) {
+    const n = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      segs.push([a[0] * scale + dx, a[1] * scale + dy, b[0] * scale + dx, b[1] * scale + dy]);
+    }
+  }
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      let hit = 0;
+      for (let sy = 0; sy < sub; sy++) {
+        for (let sx = 0; sx < sub; sx++) {
+          const x = px + (sx + 0.5) / sub;
+          const y = py + (sy + 0.5) / sub;
+          for (const [x0, y0, x1, y1] of segs) {
+            const vx = x1 - x0;
+            const vy = y1 - y0;
+            const len2 = vx * vx + vy * vy;
+            const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / len2));
+            const ex = x - (x0 + t * vx);
+            const ey = y - (y0 + t * vy);
+            if (ex * ex + ey * ey <= r * r) {
+              hit++;
+              break;
+            }
+          }
+        }
+      }
+      out[py * size + px] = hit / (sub * sub);
+    }
+  }
   return out;
 }
 

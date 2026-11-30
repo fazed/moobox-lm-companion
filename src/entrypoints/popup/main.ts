@@ -8,7 +8,7 @@ import {
   type TabSiteStatus,
 } from '@/lib/civitai-origin';
 import { h } from '@/lib/dom';
-import { lmLinks, organizeHint, settingsHint, type LmInterface } from '@/lib/lm-links';
+import { lmLinks, LM_AUTO_ORGANIZE_HINT, LM_SETTINGS_HINT } from '@/lib/lm-links';
 import { formatAgo, formatBytes, statusLabel } from '@/lib/format';
 import { send, type QueueAction, type QueueSnapshot } from '@/lib/messages';
 import { backendLinkHandler } from '@/lib/open-link';
@@ -48,8 +48,6 @@ let origins: OriginState = { entries: [], lastOrigin: null };
 let linkOrigin = AUTO_LINK_ORIGIN;
 /** Configured backend address, read from storage (known without the background). */
 let backendUrl = '';
-/** LoRA Manager UI the links open (classic until the background says otherwise). */
-let lmUi: LmInterface = 'classic';
 /** A click is in progress; DOM swaps wait until it ends. */
 let pointerDown = false;
 let renderPending = false;
@@ -207,14 +205,14 @@ function openSettings(): void {
     .catch(() => undefined);
 }
 
-/** Click / middle click on a LoRA Manager link: open via tabs.create (see open-link.ts). */
+/** Click / middle click on a MooBox LM link: open via tabs.create (see open-link.ts). */
 const onLmLink = backendLinkHandler((err) => {
-  actionError = `Could not open LoRA Manager: ${errorMessage(err)}`;
+  actionError = `Could not open MooBox LM: ${errorMessage(err)}`;
   renderDynamic();
 });
 
 /**
- * Link into LoRA Manager's web UI, styled like the small buttons; `name`
+ * Link into MooBox LM's web UI, styled like the small buttons; `name`
  * starts with the visible text (label in name). The <a href> stays (hover
  * URL, copy link, link semantics), but activation opens the tab through
  * browser.tabs.create: a link navigation from the popup would be
@@ -227,8 +225,7 @@ function lmLink(text: string, href: string, name: string, description: string): 
 function renderHeader(): HTMLElement {
   const dot = statusIndicator(state);
   const url = state.backendUrl || backendUrl;
-  const links = url ? lmLinks(url, lmUi) : null;
-  const where = lmUi === 'modern' ? 'opens the modern LoRA Manager UI' : 'opens LoRA Manager';
+  const links = url ? lmLinks(url) : null;
   return h(
     'header',
     {},
@@ -236,7 +233,7 @@ function renderHeader(): HTMLElement {
     h(
       'h1',
       {},
-      'MooBox LM',
+      'MooBox LM Companion',
       h(
         'div',
         { class: 'addr', title: url },
@@ -244,12 +241,12 @@ function renderHeader(): HTMLElement {
         url ? `${dot.label} · ${url}` : dot.label,
       ),
     ),
-    links ? lmLink('Library', links.library, 'Library: open the LoRA library in LoRA Manager', `LoRA library (${where}).`) : null,
+    links ? lmLink('Library', links.library, 'Library: open the LoRA library in MooBox LM', 'LoRA library (opens the MooBox LM UI).') : null,
     links
-      ? lmLink('LM ⚙', links.settings, 'LM settings: open the LoRA Manager settings', `LoRA Manager settings (${where}): ${settingsHint(lmUi)}`)
+      ? lmLink('LM ⚙', links.settings, 'LM settings: open the MooBox LM settings', `MooBox LM settings (opens the MooBox LM UI): ${LM_SETTINGS_HINT}`)
       : null,
     links
-      ? lmLink('Organize', links.organize, 'Organize: open LoRA Manager to auto organize', `Auto organize (${where}): ${organizeHint(lmUi)}`)
+      ? lmLink('Organize', links.organize, 'Organize: open MooBox LM to auto organize', `Auto organize (opens the MooBox LM UI): ${LM_AUTO_ORGANIZE_HINT}`)
       : null,
     btn('⚙', 'Extension settings', openSettings),
   );
@@ -299,20 +296,20 @@ function queueView(snap: QueueSnapshot): Node[] {
             {
               class: paused ? 'primary' : '',
               title: paused
-                ? 'Resume queue: LoRA Manager starts waiting downloads again'
-                : 'Pause queue: LoRA Manager starts no new downloads (running ones continue)',
+                ? 'Resume queue: MooBox LM starts waiting downloads again'
+                : 'Pause queue: MooBox LM starts no new downloads (running ones continue)',
               onclick: () => run(() => send({ type: 'set-queue-paused', paused: !paused }, { timeoutMs: ACTION_TIMEOUT_MS })),
             },
             paused ? '▶ Resume queue' : '⏸ Pause queue',
           )
         : null,
-      // The modern UI has a full downloads page (queue, history, filters).
-      lmUi === 'modern' && (state.backendUrl || backendUrl)
+      // MooBox LM has a full downloads page (queue, history, filters).
+      state.backendUrl || backendUrl
         ? lmLink(
             'Downloads page',
-            lmLinks(state.backendUrl || backendUrl, 'modern').downloads,
-            'Downloads page: open the download queue in LoRA Manager',
-            'Download queue and history in the modern LoRA Manager UI.',
+            lmLinks(state.backendUrl || backendUrl).downloads,
+            'Downloads page: open the download queue in MooBox LM',
+            'Download queue and history in the MooBox LM UI.',
           )
         : null,
       h('span', { class: 'stats' }, queueStatsLine(snap)),
@@ -429,7 +426,7 @@ function renderDynamic(): void {
   }
   renderPending = false;
   try {
-    const headerKey = JSON.stringify([statusIndicator(state), state.backendUrl, backendUrl, lmUi]);
+    const headerKey = JSON.stringify([statusIndicator(state), state.backendUrl, backendUrl]);
     if (headerKey !== lastHeaderKey) {
       lastHeaderKey = headerKey;
       headerSlot.replaceChildren(renderHeader());
@@ -443,12 +440,12 @@ function renderDynamic(): void {
       );
     }
 
-    const contentKey = JSON.stringify([state, retrying, origins, linkOrigin, backendUrl, lmUi]);
+    const contentKey = JSON.stringify([state, retrying, origins, linkOrigin, backendUrl]);
     if (contentKey !== lastContentKey) {
       lastContentKey = contentKey;
       if (state.phase === 'loading') {
         const url = state.backendUrl || backendUrl;
-        contentSlot.replaceChildren(h('div', { class: 'empty loading', id: 'loading' }, url ? `Connecting to LoRA Manager at ${url}…` : 'Connecting to LoRA Manager…'));
+        contentSlot.replaceChildren(h('div', { class: 'empty loading', id: 'loading' }, url ? `Connecting to MooBox LM at ${url}…` : 'Connecting to MooBox LM…'));
       } else if (state.phase === 'failed') {
         contentSlot.replaceChildren(offlineNotice(state));
       } else {
@@ -485,11 +482,6 @@ async function pollOnce(): Promise<void> {
     if (stored.ok) origins = stored.value;
 
     const health = await settle(send({ type: 'health' }, { timeoutMs: HEALTH_TIMEOUT_MS }));
-    if (health.ok && health.value.ok) {
-      // Cached in the background (one small /lm-ui/ probe every few minutes).
-      const ui = await settle(send({ type: 'lm-interface' }, { timeoutMs: HEALTH_TIMEOUT_MS }));
-      if (ui.ok) lmUi = ui.value.ui;
-    }
     let next = stateFromPoll(backendUrl, health);
     if (next.phase === 'loading') {
       // Healthy: keep showing the previous queue while the snapshot loads.

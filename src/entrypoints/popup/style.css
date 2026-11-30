@@ -48,11 +48,11 @@ header h1 { font-size: 14px; margin: 0; flex: 1; }
 .addr { color: var(--muted); font-size: 11px; }
 .addr .dot { width: 8px; height: 8px; margin-right: 5px; }
 /*
- * Logo tile: the MooBox LM mark on the LoRA Manager default accent (src/lib/logo.ts).
- * Same tile as the LoRA Manager UI header (32 px, 6 px radius), shared with the
- * settings page. The glyph is 75% of the tile: 24 px, two pixels per unit of the
- * mark's 12-unit grid, so it stays crisp at 1x and 2x. It fits the header's
- * two-line title, so the popup header keeps its height.
+ * Logo tile: the MooBox LM mark (src/lib/logo.ts), the same tile as the
+ * MooBox LM web UI's favicon: white outline mark on a #111111 rounded square
+ * (32 px, 6 px radius). The 24-unit mark fills the 32 px tile (scale 4/3,
+ * so the box spans 24 px). It fits the header's two-line title, so the popup
+ * header keeps its height.
  */
 .logo-tile {
   display: inline-grid;
@@ -61,10 +61,10 @@ header h1 { font-size: 14px; margin: 0; flex: 1; }
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  background: #4f46e5;
+  background: #111111;
   color: #ffffff;
 }
-.logo-tile svg { width: 24px; height: 24px; display: block; }
+.logo-tile svg { width: 32px; height: 32px; display: block; }
 main { padding: 8px 12px 12px; }
 .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .toolbar .stats { color: var(--muted); font-size: 11px; margin-left: auto; }
@@ -162,7 +162,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pill.failed { background: color-mix(in srgb, var(--err) 25%, transparent); }
 .pill.canceled { background: color-mix(in srgb, var(--warn) 25%, transparent); }
 a { color: var(--accent); }
-/* Links into LoRA Manager look like the small buttons next to them. */
+/* Links into MooBox LM look like the small buttons next to them. */
 a.lm-link {
   font-size: 11px;
   line-height: 1.4;

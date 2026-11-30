@@ -1,11 +1,10 @@
 /**
- * Queue client against an in-memory fake of the LoRA Manager endpoints it
+ * Queue client against an in-memory fake of the MooBox LM endpoints it
  * uses. Response shapes follow the real handlers in comfyui-lora-manager
  * (py/routes/handlers/model_handlers.py, fork with the queue worker).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { lmPageUrl } from '@/lib/lm-links';
 
 type Row = Record<string, unknown> & { download_id: string; status: string; model_id: number | null };
 
@@ -194,12 +193,5 @@ describe('queue client (backend worker)', () => {
     queue.push({ download_id: 'd1', model_id: 1, status: 'paused' });
     await mod.queueAction('resume', 'd1');
     expect(queue[0]!.status).toBe('queued');
-  });
-});
-
-describe('LoRA Manager links', () => {
-  it('opens the LoRAs page on the configured backend', () => {
-    expect(lmPageUrl('http://127.0.0.1:8188')).toBe('http://127.0.0.1:8188/loras');
-    expect(lmPageUrl('https://lm.example:9000/')).toBe('https://lm.example:9000/loras');
   });
 });

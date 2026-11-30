@@ -18,7 +18,7 @@ import type { QueueWorkerState } from './types';
 export { describeMessagingError, errorMessage } from './error-kind';
 
 /** Wording of the "backend has no queue worker" banner and related hints. */
-export const FORK_BUILD_HINT = 'Use the LoRA Manager fork with the server-side download queue (queue worker).';
+export const FORK_BUILD_HINT = 'Use MooBox LM, which has the server-side download queue (queue worker).';
 export const NO_QUEUE_WORKER_TEXT = `This backend has no queue worker; waiting downloads will not start. ${FORK_BUILD_HINT}`;
 
 /** Outcome of one awaited step: its value or the classified error. */
@@ -88,15 +88,15 @@ export function statusIndicator(state: ConnectionState): { cls: DotClass; label:
         case 'forbidden':
           return { cls: 'err', label: 'Rejected by ComfyUI (HTTP 403)' };
         case 'csrf-blocked':
-          return { cls: 'err', label: 'Blocked by LoRA Manager as cross-site (HTTP 403)' };
+          return { cls: 'err', label: 'Blocked by MooBox LM as cross-site (HTTP 403)' };
         case 'host-not-allowed':
-          return { cls: 'err', label: 'LoRA Manager refuses this hostname (HTTP 403)' };
+          return { cls: 'err', label: 'MooBox LM refuses this hostname (HTTP 403)' };
         case 'rate-limited':
-          return { cls: 'warn', label: 'Connected, but Civitai is rate limiting LoRA Manager' };
+          return { cls: 'warn', label: 'Connected, but Civitai is rate limiting MooBox LM' };
         case 'server-error':
-          return { cls: 'warn', label: `Connected, but LoRA Manager reported an error${httpSuffix(failure)}` };
+          return { cls: 'warn', label: `Connected, but MooBox LM reported an error${httpSuffix(failure)}` };
         case 'not-supported':
-          return { cls: 'warn', label: 'Connected, but not supported by this LoRA Manager' };
+          return { cls: 'warn', label: 'Connected, but not supported by this MooBox LM' };
         case 'bad-response':
           return { cls: 'warn', label: 'Connected, but the response was unexpected' };
         default:
@@ -147,7 +147,7 @@ const LOCAL_STILL_WORKS = 'The page options below still work.';
 /** Heading, reason and hint for a failed state (the popup's error notice). */
 export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk = false): FailureView {
   const url = backendUrl || 'the configured address';
-  const summary = healthOk ? 'LoRA Manager is reachable, but loading the queue failed.' : undefined;
+  const summary = healthOk ? 'MooBox LM is reachable, but loading the queue failed.' : undefined;
   const answered = healthOk || ANSWERED.has(failure.kind);
   const tone: FailureView['tone'] = answered ? 'warn' : 'err';
   const msg = failure.message;
@@ -157,14 +157,14 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
       const timeout = /time ?out|timed out/i.test(msg);
       return {
         tone,
-        heading: healthOk ? `LoRA Manager stopped answering at ${url}` : `Can't reach LoRA Manager at ${url}`,
+        heading: healthOk ? `MooBox LM stopped answering at ${url}` : `Can't reach MooBox LM at ${url}`,
         summary,
         detail: /^Backend (timeout|unreachable)\b/.test(msg)
           ? timeout
             ? 'No answer in time (timeout).'
             : 'No connection (refused, offline or wrong address).'
           : msg,
-        hint: `Check that ComfyUI with LoRA Manager is running and that the address in the settings is correct.${permissionHint(backendUrl)} ${LOCAL_STILL_WORKS}`,
+        hint: `Check that ComfyUI with MooBox LM is running and that the address in the settings is correct.${permissionHint(backendUrl)} ${LOCAL_STILL_WORKS}`,
       };
     }
     case 'service-worker':
@@ -186,7 +186,7 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
     case 'csrf-blocked':
       return {
         tone: 'err',
-        heading: 'LoRA Manager blocked the request as cross-site',
+        heading: 'MooBox LM blocked the request as cross-site',
         summary,
         detail: `HTTP 403 (csrf_blocked)${failure.endpoint ? ` on ${failure.endpoint}` : ''}.`,
         hint: CSRF_BLOCKED_HINT,
@@ -194,7 +194,7 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
     case 'host-not-allowed':
       return {
         tone: 'err',
-        heading: 'LoRA Manager refuses this hostname (Host not allowed)',
+        heading: 'MooBox LM refuses this hostname (Host not allowed)',
         summary,
         detail: `HTTP 403 (host_not_allowed)${failure.endpoint ? ` on ${failure.endpoint}` : ''}.`,
         hint: HOST_NOT_ALLOWED_HINT,
@@ -202,7 +202,7 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
     case 'rate-limited':
       return {
         tone: 'warn',
-        heading: 'Civitai is rate limiting LoRA Manager (HTTP 429)',
+        heading: 'Civitai is rate limiting MooBox LM (HTTP 429)',
         summary,
         detail: backendMessage(msg),
         hint: 'Wait a minute, then press Retry. The queue continues on its own once the limit is over.',
@@ -210,7 +210,7 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
     case 'server-error':
       return {
         tone,
-        heading: `LoRA Manager responded with an error${httpSuffix(failure)}`,
+        heading: `MooBox LM responded with an error${httpSuffix(failure)}`,
         summary,
         detail: backendMessage(msg),
         hint: 'Check the ComfyUI console for the error, then press Retry.',
@@ -220,26 +220,26 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
       const queueish = feature === 'the download queue' || feature === 'the download history';
       return {
         tone,
-        heading: `This LoRA Manager version doesn't support ${feature}`,
+        heading: `This MooBox LM version doesn't support ${feature}`,
         summary,
         detail: `HTTP ${failure.status ?? 404}${failure.endpoint ? ` on ${failure.endpoint}` : ''}.`,
         hint: queueish
           ? `${FORK_BUILD_HINT} Then restart ComfyUI.`
-          : 'Check that LoRA Manager is installed in this ComfyUI and up to date, and that the address is correct.',
+          : 'Check that MooBox LM is installed in this ComfyUI and up to date, and that the address is correct.',
       };
     }
     case 'bad-response':
       return {
         tone,
-        heading: 'LoRA Manager sent an unexpected response',
+        heading: 'MooBox LM sent an unexpected response',
         summary,
         detail: msg,
-        hint: 'Check that the address points to ComfyUI with LoRA Manager, not another service.',
+        hint: 'Check that the address points to ComfyUI with MooBox LM, not another service.',
       };
     default:
       return {
         tone,
-        heading: 'The request to LoRA Manager failed',
+        heading: 'The request to MooBox LM failed',
         summary,
         detail: msg,
         hint: `Press Retry, or check the address in the settings. ${LOCAL_STILL_WORKS}`,
@@ -273,7 +273,7 @@ export function workerNotices(worker: QueueWorkerState | null, waiting: number, 
   if (!worker.loop_running) {
     out.push({
       tone: 'err',
-      text: "LoRA Manager's queue worker is not running, so waiting downloads will not start. Restart ComfyUI; check its console for errors.",
+      text: "MooBox LM's queue worker is not running, so waiting downloads will not start. Restart ComfyUI; check its console for errors.",
     });
   }
   if (worker.paused) {
@@ -287,7 +287,7 @@ export function workerNotices(worker: QueueWorkerState | null, waiting: number, 
   const secs = rateLimitSeconds(worker, nowMs);
   if (secs > 0) {
     const reason = worker.rate_limit_error ? ` (${worker.rate_limit_error})` : '';
-    out.push({ tone: 'warn', text: `Civitai rate limit${reason}: LoRA Manager starts the next download in about ${secs} s.` });
+    out.push({ tone: 'warn', text: `Civitai rate limit${reason}: MooBox LM starts the next download in about ${secs} s.` });
   }
   return out;
 }
@@ -325,29 +325,29 @@ export function connectionStatusLine(health: Settled<HealthResult>, where: strin
     case 'csrf-blocked':
       return {
         cls: 'err',
-        text: `Connected to ${url}, but LoRA Manager blocked the request as cross-site (HTTP 403, csrf_blocked). ${CSRF_BLOCKED_HINT}`,
+        text: `Connected to ${url}, but MooBox LM blocked the request as cross-site (HTTP 403, csrf_blocked). ${CSRF_BLOCKED_HINT}`,
       };
     case 'host-not-allowed':
       return {
         cls: 'err',
-        text: `Connected to ${url}, but LoRA Manager refuses this hostname (HTTP 403, host_not_allowed). ${HOST_NOT_ALLOWED_HINT}`,
+        text: `Connected to ${url}, but MooBox LM refuses this hostname (HTTP 403, host_not_allowed). ${HOST_NOT_ALLOWED_HINT}`,
       };
     case 'rate-limited':
-      return { cls: 'warn', text: `Connected to ${url}, but Civitai is rate limiting LoRA Manager (HTTP 429). Try again in a minute.` };
+      return { cls: 'warn', text: `Connected to ${url}, but Civitai is rate limiting MooBox LM (HTTP 429). Try again in a minute.` };
     case 'server-error': {
       const detail = backendMessage(msg);
       return {
         cls: 'warn',
-        text: `Connected to ${url}, but LoRA Manager responded with an error${httpSuffix(failure)}${detail ? `: ${detail}` : ''}`,
+        text: `Connected to ${url}, but MooBox LM responded with an error${httpSuffix(failure)}${detail ? `: ${detail}` : ''}`,
       };
     }
     case 'not-supported':
       return {
         cls: 'warn',
-        text: `Connected to ${url}, but this LoRA Manager version doesn't support ${featureName(failure.endpoint)} (HTTP ${failure.status ?? 404}). Is LoRA Manager installed and up to date?`,
+        text: `Connected to ${url}, but this MooBox LM version doesn't support ${featureName(failure.endpoint)} (HTTP ${failure.status ?? 404}). Is MooBox LM installed and up to date?`,
       };
     case 'bad-response':
-      return { cls: 'warn', text: `Connected to ${url}, but LoRA Manager sent an unexpected response: ${msg}` };
+      return { cls: 'warn', text: `Connected to ${url}, but MooBox LM sent an unexpected response: ${msg}` };
     default:
       return { cls: 'err', text: `Connection check failed: ${msg} (${url})` };
   }

@@ -1,5 +1,5 @@
-MooBox LM is a private companion for a self-hosted LoRA Manager backend
-(a ComfyUI custom node pack). On civitai.com, civitai.red and civitai.green
+MooBox LM Companion is a private companion for a self-hosted MooBox LM
+backend (a ComfyUI custom node pack, https://github.com/fazed/comfyui-moobox-lm). On civitai.com, civitai.red and civitai.green
 it sends Civitai models to the backend's download queue.
 
 Network: the extension talks only to the backend address the user
@@ -10,7 +10,7 @@ Permissions: storage, alarms, activeTab. Host permissions for 127.0.0.1 and
 localhost. An optional host permission is requested only when the user
 enters a non-local backend address.
 
-Testing: a full test needs a local ComfyUI with LoRA Manager. Without it
+Testing: a full test needs a local ComfyUI with MooBox LM. Without it
 the extension still loads: the settings page shows "Not connected", and the
 content script adds its panel on Civitai model pages.
 

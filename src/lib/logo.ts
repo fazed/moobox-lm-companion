@@ -1,63 +1,51 @@
 /**
- * The MooBox LM logo: one source for the inline logo in the popup and the
- * settings page, the SVG files in assets/ and the extension icons
- * (scripts/make-icons.ts, `bun run icons`).
+ * The MooBox LM logo, shared with the MooBox LM web UI: one source for the
+ * inline logo in the popup and the settings page, the SVG files in assets/
+ * and the extension icons (scripts/make-icons.ts, `bun run icons`).
  *
- * The mark is a cow face whose square head is the box: side ears, short
- * horns, two eyes and a muzzle panel with two nostrils. It is drawn on a
- * 12x12 pixel grid (one unit = one pixel of the 16 px icon), mapped to the
- * 32-unit grid as u = 2 + p * 7/3, so the glyph spans 2..30 and its stems and
- * holes land on whole pixels at 16, 32, 48, 96 and 128 px. Single colour,
- * even-odd fill (the muzzle panel and the eyes are holes).
+ * The mark is an outline box with ears and two eyes on a 24x24 grid, drawn
+ * with a 1.75 stroke (round joins; the eyes are two dots with round caps).
+ * The tile is the web UI's favicon: the mark in white on a #111111 rounded
+ * square, the 24 grid scaled by 4/3 to fill the 32 grid (the box spans 4..28).
  */
 
-/** The mark on a 32x32 grid: head with ears and horns, muzzle panel, nostrils, eyes. */
-export const MARK_PATH =
-  'M16 7.6H20.667C22.067 5.5 24.4 3.4 28.133 2.467C28.133 5.733 27.2 8.3 25.333 9.933V11.8C27.667 10.867 30 11.8 30 14.133C30 16.467 27.667 17.4 25.333 16.7V26.5Q25.333 30 21.833 30H10.167Q6.667 30 6.667 26.5V16.7C4.333 17.4 2 16.467 2 14.133C2 11.8 4.333 10.867 6.667 11.8V9.933C4.8 8.3 3.867 5.733 3.867 2.467C7.6 3.4 9.933 5.5 11.333 7.6ZM11.8 19.733H20.2Q23 19.733 23 22.533V24.867Q23 27.667 20.2 27.667H11.8Q9 27.667 9 24.867V22.533Q9 19.733 11.8 19.733ZM12.5 21.95C13.272 21.95 13.9 22.734 13.9 23.7C13.9 24.666 13.272 25.45 12.5 25.45C11.728 25.45 11.1 24.666 11.1 23.7C11.1 22.734 11.728 21.95 12.5 21.95ZM19.5 21.95C20.272 21.95 20.9 22.734 20.9 23.7C20.9 24.666 20.272 25.45 19.5 25.45C18.728 25.45 18.1 24.666 18.1 23.7C18.1 22.734 18.728 21.95 19.5 21.95ZM12.5 12.267C13.272 12.267 13.9 12.894 13.9 13.667C13.9 14.439 13.272 15.067 12.5 15.067C11.728 15.067 11.1 14.439 11.1 13.667C11.1 12.894 11.728 12.267 12.5 12.267ZM19.5 12.267C20.272 12.267 20.9 12.894 20.9 13.667C20.9 14.439 20.272 15.067 19.5 15.067C18.728 15.067 18.1 14.439 18.1 13.667C18.1 12.894 18.728 12.267 19.5 12.267Z';
+/** The box with ears (open stroke, round joins). */
+export const MARK_BOX_PATH = 'M3 9 5.5 4 9 7h6l3.5-3L21 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
+/** The two eyes: zero-length-ish segments that the round caps turn into dots. */
+export const MARK_EYES_PATH = 'M9 13h.01M15 13h.01';
+export const MARK_STROKE = 1.75;
+export const MARK_EYES_STROKE = 2.4;
+/** The mark's grid: 24 units. */
+export const MARK_GRID = 24;
 
-/** The square the glyph fills on the 32 grid (x and y from `min` to `min + size`). */
-export const MARK_GLYPH_BOX = { min: 2, size: 28 } as const;
-
-/** LoRA Manager modern UI, default theme: `--lm-color-accent` (default-light.css). */
-export const LOGO_ACCENT = '#4f46e5';
-/** LoRA Manager modern UI, default theme: `--lm-color-on-accent`. */
-export const LOGO_ON_ACCENT = '#ffffff';
-/** Tile corner radius on the 32 grid (the UI's 32 px header tile uses `--lm-radius-sm`, 6px). */
+export const LOGO_BG = '#111111';
+export const LOGO_FG = '#ffffff';
+/** Tile corner radius on the 32 grid. */
 export const LOGO_TILE_RADIUS = 6;
-/** Share of the tile the glyph takes: 12 of 16 px, 24 of 32 (a 2 px margin at 16 px). */
-export const LOGO_MARK_RATIO = 0.75;
+/** Tile size in grid units. */
+export const LOGO_TILE_SIZE = 32;
+/** The 24 grid is scaled by this to fill the 32 tile (translate(16 16) scale(4/3) translate(-12 -12)). */
+export const LOGO_MARK_SCALE = LOGO_TILE_SIZE / MARK_GRID;
 
-/**
- * Where the 32-unit mark goes in a tile of `size` units (px for the icons):
- * the glyph box centred at LOGO_MARK_RATIO of the tile. At 16 px one grid
- * unit is one pixel, at 32 px two, so the icons need no pixel snapping.
- */
-export function markPlacement(size: number): { scale: number; offset: number } {
-  const scale = (size * LOGO_MARK_RATIO) / MARK_GLYPH_BOX.size;
-  const offset = (size - size * LOGO_MARK_RATIO) / 2 - MARK_GLYPH_BOX.min * scale;
-  return { scale, offset };
-}
-
-/** The mark as a standalone SVG: currentColor, no size (assets/logo-mark.svg). */
+/** The mark as a standalone SVG: currentColor stroke, no size (assets/logo-mark.svg). */
 export function markSvg(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor" fill-rule="evenodd"><path d="${MARK_PATH}"/></svg>\n`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${MARK_STROKE}" stroke-linejoin="round">` +
+    `<path d="${MARK_BOX_PATH}"/><path d="${MARK_EYES_PATH}" stroke-linecap="round" stroke-width="${MARK_EYES_STROKE}"/></svg>\n`
+  );
 }
 
-/** The app tile: the mark in on-accent on an accent rounded square (assets/logo-tile.svg). */
+/** The app tile: the web UI's favicon (assets/logo-tile.svg). */
 export function tileSvg(): string {
-  const { scale, offset } = markPlacement(32);
-  const n = (v: number) => +v.toFixed(4);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
-    `<rect width="32" height="32" rx="${LOGO_TILE_RADIUS}" fill="${LOGO_ACCENT}"/>` +
-    `<path transform="translate(${n(offset)} ${n(offset)}) scale(${n(scale)})" fill="${LOGO_ON_ACCENT}" fill-rule="evenodd" d="${MARK_PATH}"/>` +
-    `</svg>\n`
+    `<rect width="32" height="32" rx="${LOGO_TILE_RADIUS}" fill="${LOGO_BG}"/>` +
+    `<g transform="translate(16 16) scale(1.3333) translate(-12 -12)" fill="none" stroke="${LOGO_FG}" stroke-width="${MARK_STROKE}" stroke-linejoin="round">` +
+    `<path d="${MARK_BOX_PATH}"/><path d="${MARK_EYES_PATH}" stroke-linecap="round" stroke-width="${MARK_EYES_STROKE}"/></g></svg>\n`
   );
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-/** The inline SVG shows only the glyph box, so CSS sizes the glyph itself (75% of the tile). */
-const GLYPH_VIEWBOX = `${MARK_GLYPH_BOX.min} ${MARK_GLYPH_BOX.min} ${MARK_GLYPH_BOX.size} ${MARK_GLYPH_BOX.size}`;
 
 /** The logo tile as a decorative element for the extension's own pages. */
 export function logoTile(): HTMLSpanElement {
@@ -65,13 +53,19 @@ export function logoTile(): HTMLSpanElement {
   tile.className = 'logo-tile';
   tile.setAttribute('aria-hidden', 'true');
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', GLYPH_VIEWBOX);
-  svg.setAttribute('fill', 'currentColor');
-  svg.setAttribute('fill-rule', 'evenodd');
+  svg.setAttribute('viewBox', `0 0 ${MARK_GRID} ${MARK_GRID}`);
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', String(MARK_STROKE));
+  svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('focusable', 'false');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', MARK_PATH);
-  svg.append(path);
+  const box = document.createElementNS(SVG_NS, 'path');
+  box.setAttribute('d', MARK_BOX_PATH);
+  const eyes = document.createElementNS(SVG_NS, 'path');
+  eyes.setAttribute('d', MARK_EYES_PATH);
+  eyes.setAttribute('stroke-linecap', 'round');
+  eyes.setAttribute('stroke-width', String(MARK_EYES_STROKE));
+  svg.append(box, eyes);
   tile.append(svg);
   return tile;
 }

@@ -106,7 +106,7 @@ function makeBadge(modelId: number, versionId: number | null): HTMLElement {
     {
       class: 'lm-ext-add',
       type: 'button',
-      title: 'Add to LoRA Manager queue',
+      title: 'Add to MooBox LM queue',
       onclick: (e: Event) => {
         // The badge lives inside the card link: do not navigate.
         e.preventDefault();

@@ -1,5 +1,5 @@
 /**
- * Download queue client. The queue and its worker live in the LoRA Manager
+ * Download queue client. The queue and its worker live in the MooBox LM
  * backend (fork with the server-side queue worker): the backend starts waiting rows on
  * its own, respects the concurrency setting and Civitai rate limits, and moves
  * rows to history. This module only reads the queue (badge, popup snapshot,
@@ -235,7 +235,7 @@ export async function enqueue(input: EnqueueItem): Promise<{ duplicate: boolean;
  * queue once afterwards. Results are in input order; a failure only affects
  * its own item. Rows are appended as their requests finish, so with more
  * than one in flight the queue order may differ from the input order.
- * After a hard rejection (HTTP 403: ComfyUI's origin check, LoRA Manager's
+ * After a hard rejection (HTTP 403: ComfyUI's origin check, MooBox LM's
  * request guard or its Host check) the remaining items fail with the same error without
  * another request: every further one would be rejected the same way.
  */

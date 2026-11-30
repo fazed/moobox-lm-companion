@@ -1,25 +1,30 @@
-# MooBox LM
+# MooBox LM Companion
 
-MooBox LM — private companion extension for LoRA Manager (Civitai). A
-browser extension (Chrome MV3 + Firefox MV3) that connects Civitai to the
-[ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) backend.
-Versions up to 0.2.0 were named *LM Civitai*; the Firefox add-on id is unchanged.
-A small alternative to the official "LM Civitai Extension", without license,
-trial or analytics.
+MooBox LM Companion is the private companion browser extension (Chrome MV3 +
+Firefox MV3) for [MooBox LM](https://github.com/fazed/comfyui-moobox-lm), a
+modified version of [ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager)
+by Will Miao, and connects Civitai to its backend.
+**The extension supports the MooBox LM backend only.** It does not target
+upstream ComfyUI-Lora-Manager backends or other forks: it relies on the
+MooBox LM web UI at `/lm-ui/` (the classic `/loras` pages were removed) and
+on MooBox LM's server-side queue worker.
+Earlier versions were named *LM Civitai* (up to 0.2.0) and *MooBox LM* (0.4.0); the
+Firefox add-on id is unchanged since 0.4.0. A small alternative to the
+official "LM Civitai Extension", without license, trial or analytics.
 
 - **Manage downloads** from the popup: active downloads with progress, queue,
   history; pause/resume/cancel/remove/move to top/move to end/retry/clear, and
   *Pause queue* / *Resume queue* for the backend queue worker. Badge counter
   on the icon. The stats line shows active downloads against the worker's
   limit ("2 of 4 active"); banners say when the queue is paused, when Civitai
-  rate-limits LoRA Manager (with the remaining cooldown) and when the worker
+  rate-limits MooBox LM (with the remaining cooldown) and when the worker
   loop is not running. Small *Library*, *LM ⚙* and *Organize* links (and
-  *Downloads page* in the queue toolbar with the modern UI) open LoRA
-  Manager's own web UI (see *LoRA Manager interface* below).
+  *Downloads page* in the queue toolbar) open MooBox LM's own web UI
+  (see *Links into MooBox LM* below).
   The popup always renders: *Connecting…*, the queue, or a notice with the
   reason, the configured address, *Retry* and *Open settings*. The notice
   names the actual failure (see Troubleshooting): no connection, background
-  service not responding, 403 origin check, 403 from LoRA Manager's request
+  service not responding, 403 origin check, 403 from MooBox LM's request
   guard (`csrf_blocked`), 403 from its Host check (`host_not_allowed`), backend error (HTTP 5xx), missing
   endpoint (HTTP 404) or an unexpected response. When the health check passes
   and only the queue request fails, the status dot turns amber ("Connected,
@@ -45,15 +50,13 @@ trial or analytics.
   ("loading versions…"); version lists are cached for the browser session.
   Optionally hide Civitai's own **Create** button there (setting, off by
   default; only that button, not the row of icon buttons).
-  For a model with local files the panel has an **Open in LoRA Manager** link
-  under *Download*. With the modern UI it opens the model's detail drawer
+  For a model with local files the panel has an **Open in MooBox LM** link
+  under *Download*. It opens the model's detail drawer
   (`/lm-ui/<library>?open=<file_path>`; the file of the version shown on the
   page when that version is in the library). The file path comes from the
   read-only list endpoint `GET /api/lm/<library>/list?civitai_model_id=<id>`
   (`check-models-exist` and `model-versions-status` return no file path);
-  when it finds no file it opens a search for the model name instead. With
-  the classic UI it opens the library page of the model's type (the classic
-  UI has no per-model link).
+  when it finds no file it opens a search for the model name instead.
 - **Model cards** in lists: status badge and a `+ LM` button on hover.
   Optionally hide cards that are already in the library (**Ctrl+Shift+H**).
   *Previously downloaded* (in the download history, no longer in the library)
@@ -65,9 +68,9 @@ trial or analytics.
 
 ## How it works
 
-- The **queue and its worker live in the backend** (LoRA Manager's SQLite
-  queue plus the server-side queue worker of the fork).
-  The worker starts waiting rows in queue order up to LoRA Manager's
+- The **queue and its worker live in the backend** (MooBox LM's SQLite
+  queue plus its server-side queue worker).
+  The worker starts waiting rows in queue order up to MooBox LM's
   *Parallel queue downloads* setting (`download_queue_max_concurrent`,
   1–5, default 2), pauses on Civitai rate limits until the cooldown has
   passed, re-queues rows that an unclean shutdown left mid-download, and
@@ -84,11 +87,11 @@ trial or analytics.
   waiting downloads will not start on that backend.
 - Folder and filename: the worker uses the same code path as
   `download-model-get` with `use_default_paths=true`, so the default roots
-  and templates from the LoRA Manager settings apply. (Rows added by the
-  modern UI's download dialog can carry their own `destination`; the
+  and templates from the MooBox LM settings apply. (Rows added by the
+  MooBox LM UI's download dialog can carry their own `destination`; the
   extension does not set one and only shows such rows.)
 - The version list of a model page comes from `model-versions-status`; the
-  fork caches it on the backend (`cached` / `stale` / `source` in the
+  backend caches it (`cached` / `stale` / `source` in the
   answer) and the extension caches it for the browser session as well. On a
   Civitai rate limit (HTTP 429 with `retryAfter`) the extension does not
   retry right away but waits for `retryAfter` before asking again.
@@ -101,8 +104,8 @@ trial or analytics.
 
 ## Request guard (state-changing GET routes)
 
-The fork guards the GET routes that change state
-(`py/utils/request_guard.py`, documented in its `ui/README.md`, section
+MooBox LM guards the GET routes that change state
+(`py/utils/request_guard.py` in the backend repository, documented in its `ui/README.md`, section
 *Request guard for state-changing GET routes*). Of the routes the extension
 calls, these are guarded:
 
@@ -117,7 +120,7 @@ calls, these are guarded:
 Everything else the extension calls is a read and is not guarded:
 `health-check`, `downloads/queue`, `downloads/history`,
 `download-progress/<id>`, `model-versions-status`, `check-models-exist`,
-`<library>/list` and the `GET /lm-ui/` probe. The badge alarm and the popup
+`<library>/list`. The badge alarm and the popup
 poll only use these reads, so polling never hits the guard.
 
 For a guarded route the backend allows a request with `Sec-Fetch-Site:
@@ -134,22 +137,22 @@ would then fail. A test pins that no request carries a custom header.
 
 Anything else gets HTTP 403 with
 `{"success": false, "error": "Cross-site request blocked: ...", "code": "csrf_blocked"}`.
-The extension shows that as *LoRA Manager blocked the request as cross-site*
+The extension shows that as *MooBox LM blocked the request as cross-site*
 (distinct from ComfyUI's plain 403 origin check), fails the action once
 without retrying or calling a fallback route, and stops a multi-version
 *Download* after the first rejection. See Troubleshooting.
 
 ### Host check
 
-The fork also checks the `Host` header of every LoRA Manager route (reads
+MooBox LM also checks the `Host` header of every route (reads
 included) against DNS rebinding. IP addresses, `localhost` and
 `*.localhost` are always allowed, so the usual `127.0.0.1:8188` setup is not
 affected. A hostname such as `comfy.lan:8188` or a reverse-proxy domain must
-be listed in LoRA Manager's `allowed_hosts` setting (or the environment
+be listed in MooBox LM's `allowed_hosts` setting (or the environment
 variable `LORA_MANAGER_ALLOWED_HOSTS`, comma-separated); otherwise every
 request gets HTTP 403
 `{"success": false, "error": "Host not allowed: <host>. ...", "code": "host_not_allowed"}`.
-The extension shows that as *LoRA Manager refuses this hostname (Host not
+The extension shows that as *MooBox LM refuses this hostname (Host not
 allowed)*, treats it like `csrf_blocked` (no retries or fallback routes, a
 multi-version *Download* stops after the first rejection), and the settings
 page shows a short hint under the address field whenever the address uses a
@@ -159,18 +162,19 @@ hostname.
 
 - [Bun](https://bun.sh) (used for installing, building and testing; no Node/npm needed).
 - A Chromium-based browser (Chrome / Edge) or Firefox 140+.
-- ComfyUI with `comfyui-lora-manager` from the fork (branch `main`; checked
-  against commit `1292409f`). What the extension needs from it:
+- ComfyUI with the [MooBox LM](https://github.com/fazed/comfyui-moobox-lm)
+  custom node pack (branch `main`). Upstream ComfyUI-Lora-Manager backends
+  are not supported. What the extension needs from it:
 
   | Backend feature | Needed for | Without it |
   | --- | --- | --- |
   | Server-side queue worker (`queue_worker` / `worker` in `downloads/queue`) | waiting downloads start | popup banner: waiting downloads will not start |
   | `downloads/queue/pause-all` / `resume-all` | *Pause queue* / *Resume queue* | button hidden (no worker) or an error |
   | `downloadedVersionIds` in `check-models-exist` | *Previously downloaded* on cards | no badge on cards |
-  | Modern UI at `/lm-ui/` (optional) | links to the modern UI, model drawer link | links open the classic pages |
-  | Version-list cache, `destination` column (optional) | fewer Civitai lookups; rows from the modern UI's dialog | still works |
+  | Web UI at `/lm-ui/` | links to the library, settings and downloads pages, model drawer link | the links open a missing page |
+  | Version-list cache, `destination` column (optional) | fewer Civitai lookups; rows from the web UI's dialog | still works |
 
-  Restart ComfyUI after updating the fork.
+  Restart ComfyUI after updating MooBox LM.
 
 ## Install and build
 
@@ -390,7 +394,7 @@ Firefox upgrades the 0.4.0 install in place.
 
 The submitted add-on is built from the sources zip with open-source tools
 only. No remote code is loaded at runtime, there are no analytics or
-telemetry. The extension's own requests go only to the LoRA Manager backend
+telemetry. The extension's own requests go only to the MooBox LM backend
 address the user configures (default `http://127.0.0.1:8188`); its content
 script runs on civitai.com, civitai.red and civitai.green pages.
 
@@ -428,24 +432,20 @@ Open the settings (gear icon in the popup):
 - Panel on model pages, badges on cards, hiding library models.
 - *Hide the Create button on model pages* (off by default; applies live).
 - *Domain for links in the popup*: automatic (the site you downloaded from; default) or a fixed civitai.com / .red / .green.
-- **LoRA Manager interface**: *Automatic* (default), *Modern (/lm-ui/)* or
-  *Classic (/loras)*. Decides which LoRA Manager web UI the links in the
-  popup, on the settings page and in the model panel open. *Automatic* uses
-  the modern UI when the backend serves `/lm-ui/`, else the classic pages.
-  The background checks this with one small read-only `GET <backend>/lm-ui/`
-  (cached for 5 minutes, 30 s when the backend did not answer; *Test
-  connection* checks again). A backend without the route (404, older
-  LoRA Manager) or with an unbuilt UI (503) always gets the classic links,
-  also when *Modern* is selected, so the links never break. The status line
-  under the setting says what was detected.
+- **Links into MooBox LM**: the links in the popup, on the settings page and
+  in the model panel always open the MooBox LM web UI at `<backend>/lm-ui/`.
+  There is no interface setting and no `/lm-ui/` probe any more: the classic
+  `/loras`, `/checkpoints` and `/embeddings` pages were removed from MooBox
+  LM (it redirects them to `/lm-ui/`, which loses `#model=` style deep
+  links), so the extension no longer falls back to them.
 
-  | Button | Modern UI | Classic UI |
-  | --- | --- | --- |
-  | *Library* / *Open library* | `/lm-ui/loras` | `/loras` |
-  | *LM ⚙* / *LoRA Manager settings* | `/lm-ui/settings` (Downloads tab: parallel queue downloads, templates; Library & folders tab: default folders) | `/loras`, then the gear icon at the top right (*General > Downloads*, *Library > Default Roots*, *Organization*) |
-  | *Organize* / *Auto organize* | `/lm-ui/loras`, then *Tools* in the toolbar > *Organize…* (no own route) | `/loras`, then *Bulk*, select models (Ctrl+A), right-click, *Auto-Organize Selected* |
-  | *Downloads page* | `/lm-ui/downloads` | not shown |
-  | *Open in LoRA Manager* (model panel) | `/lm-ui/<library>?open=<file_path>`, else `/lm-ui/<library>?q=<name>` or `/lm-ui/search?q=<name>` | `/<library>` |
+  | Button | Opens |
+  | --- | --- |
+  | *Library* / *Open library* | `/lm-ui/loras` |
+  | *LM ⚙* / *MooBox LM settings* | `/lm-ui/settings` (Downloads tab: parallel queue downloads, templates; Library & folders tab: default folders) |
+  | *Organize* / *Auto organize* | `/lm-ui/loras`, then *Tools* in the toolbar > *Organize…* (no own route) |
+  | *Downloads page* | `/lm-ui/downloads` |
+  | *Open in MooBox LM* (model panel) | `/lm-ui/<library>?open=<file_path>`, else `/lm-ui/<library>?q=<name>` or `/lm-ui/search?q=<name>` |
 
   Links only open tabs; no extra permission is needed.
 
@@ -718,62 +718,44 @@ does not use it.)
 
 ## Branding
 
-**Name**: MooBox LM (manifest `name`, toolbar title, popup header, settings
-page). Short labels such as the `+ LM` card button stay. The Firefox add-on
-id (`GECKO_ID` in `config/manifest.ts`) follows the product name since 0.4.0
-(a one-time change that made a new add-on; see [Migrating to
-0.4.0](#migrating-to-040)).
+**Name**: MooBox LM Companion (manifest `name`, toolbar title, popup header,
+settings page). The backend is *MooBox LM*; the extension has its own name so
+the two are not confused. Short labels such as the `+ LM` card button stay.
+The Firefox add-on id (`GECKO_ID` in `config/manifest.ts`) and the zip file
+names (`moobox-lm-<version>-<browser>.zip`) did not change with the name. The
+id follows the product name since 0.4.0 (a one-time change that made a new
+add-on; see [Migrating to 0.4.0](#migrating-to-040)).
 
-**Logo**: a cow face in a box. The cow's square head *is* the box (a library
-you put models in), so the MooBox pun sits in the silhouette: side ears and
-short horns on top, two eyes, and a muzzle panel with two nostrils. It
-replaces the 0.3.0 horned box, which was hard to read, and less so the
-smaller it got. The mark is drawn on a 12x12 pixel grid, one unit per pixel
-of the 16 px toolbar icon, so its stems and holes land on whole pixels at 16,
-32, 48, 96 and 128 px; at 16 px the square head, the horns and the muzzle
-with its nostrils still read as a cow face. It is one flat shape in one
-colour (even-odd fill: the eyes and the muzzle panel are holes), so it works
-on any accent and as a favicon. The popup header and the settings page show
-the same mark, inlined from `src/lib/logo.ts`, in a 32 px tile with a 24 px
-glyph (two pixels per grid unit).
+**Logo**: the same mark as the MooBox LM web UI: an outline box with ears and
+two eyes on a 24x24 grid, drawn with a 1.75 stroke and round joins (the eyes
+are two dots, stroke 2.4 with round caps). The tile is the web UI's favicon:
+the mark in white on a `#111111` rounded square (radius 6 of 32), the 24 grid
+scaled by 4/3 so the box spans 24 of the 32 units. The popup header and the
+settings page show the same mark, inlined from `src/lib/logo.ts`, in a 32 px
+tile.
 
-- `assets/logo-mark.svg`: the mark alone, `fill="currentColor"`,
-  `fill-rule="evenodd"`, 32x32 `viewBox`, no size. Use it wherever the
-  colour comes from the context (for example LoRA Manager's header tile:
-  `bg-accent` + `text-on-accent`).
-- `assets/logo-tile.svg`: the app tile, the mark in white with its glyph at
-  75% of the tile (24 of 32 units, a 2 px margin at 16 px) on a rounded
-  square with radius 6 of 32 in the default accent.
+- `assets/logo-mark.svg`: the mark alone, `stroke="currentColor"`, 24x24
+  `viewBox`, no size. Use it wherever the colour comes from the context.
+- `assets/logo-tile.svg`: the app tile, identical to the web UI's
+  `favicon.svg`.
 - `public/icon/{16,32,48,96,128}.png`: the tile as extension icons
   (`icons` and `action.default_icon` in both manifests).
 
-Geometry: grid point `p` (0..12) maps to the 32 grid as `u = 2 + p * 7/3`,
-so the glyph spans 2..30. In grid units the head is x 2-10 and y 2.4-12
-(bottom corners 1.5), the ears reach x 0 / 12 around y 5, the horn tips
-are at (0.8, 0.2) / (11.2, 0.2), the eyes are 1.2 wide at y 5, and the muzzle
-panel is x 3-9, y 7.6-11 with the nostrils at y 9.3. The mark, for inlining
-in other projects:
+The mark, for inlining in other projects:
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="currentColor" fill-rule="evenodd"><path d="M16 7.6H20.667C22.067 5.5 24.4 3.4 28.133 2.467C28.133 5.733 27.2 8.3 25.333 9.933V11.8C27.667 10.867 30 11.8 30 14.133C30 16.467 27.667 17.4 25.333 16.7V26.5Q25.333 30 21.833 30H10.167Q6.667 30 6.667 26.5V16.7C4.333 17.4 2 16.467 2 14.133C2 11.8 4.333 10.867 6.667 11.8V9.933C4.8 8.3 3.867 5.733 3.867 2.467C7.6 3.4 9.933 5.5 11.333 7.6ZM11.8 19.733H20.2Q23 19.733 23 22.533V24.867Q23 27.667 20.2 27.667H11.8Q9 27.667 9 24.867V22.533Q9 19.733 11.8 19.733ZM12.5 21.95C13.272 21.95 13.9 22.734 13.9 23.7C13.9 24.666 13.272 25.45 12.5 25.45C11.728 25.45 11.1 24.666 11.1 23.7C11.1 22.734 11.728 21.95 12.5 21.95ZM19.5 21.95C20.272 21.95 20.9 22.734 20.9 23.7C20.9 24.666 20.272 25.45 19.5 25.45C18.728 25.45 18.1 24.666 18.1 23.7C18.1 22.734 18.728 21.95 19.5 21.95ZM12.5 12.267C13.272 12.267 13.9 12.894 13.9 13.667C13.9 14.439 13.272 15.067 12.5 15.067C11.728 15.067 11.1 14.439 11.1 13.667C11.1 12.894 11.728 12.267 12.5 12.267ZM19.5 12.267C20.272 12.267 20.9 12.894 20.9 13.667C20.9 14.439 20.272 15.067 19.5 15.067C18.728 15.067 18.1 14.439 18.1 13.667C18.1 12.894 18.728 12.267 19.5 12.267Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M3 9 5.5 4 9 7h6l3.5-3L21 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 13h.01M15 13h.01" stroke-linecap="round" stroke-width="2.4"/></svg>
 ```
 
-**Colours**: from the LoRA Manager modern UI's default theme
-(`ui/src/themes/default-light.css` in the LoRA Manager fork):
-`--lm-color-accent` `#4f46e5` for the tile, `--lm-color-on-accent`
-`#ffffff` for the mark, `--lm-radius-sm` (6 px on a 32 px tile) for the
-corners. Other themes change the accent; the mark follows `currentColor`.
-
 **Regenerate** after changing the mark or the colours in `src/lib/logo.ts`
-(the single source: path, glyph box, 75% placement, colours): `bun run icons`
+(the single source: paths, strokes, colours, placement): `bun run icons`
 rewrites both SVGs and the PNGs (`scripts/make-icons.ts`; the icon is drawn
 by `scripts/icon-render.ts` with the dependency-free rasterizer
-`scripts/raster.ts`, so no image library or native code is needed). Every
-size uses the same placement; the grid makes the small sizes crisp without
-pixel snapping. Commit the results; builds use the committed files. Tests
-pin the mark, check that the SVG files match `src/lib/logo.ts`, that every
-committed PNG equals a fresh render, and that the 16 px icon is symmetric
-with its glyph inside the 12 px box.
+`scripts/raster.ts`, which fills paths and samples strokes, so no image
+library or native code is needed). Commit the results; builds use the
+committed files. Tests pin the mark, check that the SVG files match
+`src/lib/logo.ts`, that every committed PNG equals a fresh render, and that
+the 16 px icon is symmetric with its eyes and hollow box in place.
 
 ## Permissions
 
@@ -789,16 +771,16 @@ The popup and the settings page say which kind of failure occurred:
 
 | Message | Meaning |
 | --- | --- |
-| *Can't reach LoRA Manager at …* / *Not connected* | No connection (refused, timeout, wrong address). Start ComfyUI or fix the address; for a non-local address also grant the host permission. |
+| *Can't reach MooBox LM at …* / *Not connected* | No connection (refused, timeout, wrong address). Start ComfyUI or fix the address; for a non-local address also grant the host permission. |
 | *The extension's background service is not responding* | The extension's own service worker did not answer. Retry or reload the extension. |
 | *ComfyUI rejected the request (origin check)* | HTTP 403, see below. |
-| *LoRA Manager blocked the request as cross-site* | HTTP 403 `csrf_blocked` from LoRA Manager's request guard, see below. |
-| *LoRA Manager refuses this hostname (Host not allowed)* | HTTP 403 `host_not_allowed`: the address uses a hostname LoRA Manager does not allow. Use the IP address (e.g. `127.0.0.1:8188`) in the settings, or add the hostname to LoRA Manager's `allowed_hosts` setting (env `LORA_MANAGER_ALLOWED_HOSTS`, comma-separated; an environment variable takes effect after a ComfyUI restart). See *Host check*. |
-| *LoRA Manager responded with an error (HTTP 5xx)* | The backend answered with an error; the ComfyUI console has the details. |
-| *Civitai is rate limiting LoRA Manager (HTTP 429)* | Civitai's rate limit; wait a minute. The queue worker continues on its own after the cooldown. |
-| *This LoRA Manager version doesn't support …* | HTTP 404: the endpoint is missing (e.g. the download queue needs the fork build). |
-| *LoRA Manager sent an unexpected response* | Not JSON or an unexpected shape; is the address really ComfyUI with LoRA Manager? |
-| 403 (empty page) when opening a LoRA Manager page | ComfyUI's own origin check rejects navigations with `Sec-Fetch-Site: cross-site`, which Chrome sends for a link followed from an extension page or from civitai.com. Use the extension's links and buttons (they open the tab through the browser, not as a cross-site navigation) or type the URL. Right-click > *Open link in new tab* on a popup link bypasses that and can still 403. See below. |
+| *MooBox LM blocked the request as cross-site* | HTTP 403 `csrf_blocked` from MooBox LM's request guard, see below. |
+| *MooBox LM refuses this hostname (Host not allowed)* | HTTP 403 `host_not_allowed`: the address uses a hostname MooBox LM does not allow. Use the IP address (e.g. `127.0.0.1:8188`) in the settings, or add the hostname to MooBox LM's `allowed_hosts` setting (env `LORA_MANAGER_ALLOWED_HOSTS`, comma-separated; an environment variable takes effect after a ComfyUI restart). See *Host check*. |
+| *MooBox LM responded with an error (HTTP 5xx)* | The backend answered with an error; the ComfyUI console has the details. |
+| *Civitai is rate limiting MooBox LM (HTTP 429)* | Civitai's rate limit; wait a minute. The queue worker continues on its own after the cooldown. |
+| *This MooBox LM version doesn't support …* | HTTP 404: the endpoint is missing (an older MooBox LM, or an upstream ComfyUI-Lora-Manager, which the extension does not support). |
+| *MooBox LM sent an unexpected response* | Not JSON or an unexpected shape; is the address really ComfyUI with MooBox LM? |
+| 403 (empty page) when opening a MooBox LM page | ComfyUI's own origin check rejects navigations with `Sec-Fetch-Site: cross-site`, which Chrome sends for a link followed from an extension page or from civitai.com. Use the extension's links and buttons (they open the tab through the browser, not as a cross-site navigation) or type the URL. Right-click > *Open link in new tab* on a popup link bypasses that and can still 403. See below. |
 
 - **HTTP 403**: ComfyUI's origin check rejected the request. That check
   rejects *any* request (GET included) with `Sec-Fetch-Site: cross-site` or with
@@ -808,14 +790,14 @@ The popup and the settings page say which kind of failure occurred:
   If you still get a 403 (e.g. in Firefox), start ComfyUI with
   `--enable-cors-header`; that disables the origin check (the value only sets
   the `Access-Control-Allow-Origin` header).
-- **HTTP 403 when opening a LoRA Manager page** (e.g. `/lm-ui/loras` from
+- **HTTP 403 when opening a MooBox LM page** (e.g. `/lm-ui/loras` from
   the popup): the same ComfyUI origin check, on a page navigation. In
   Chrome-based browsers following a link from an extension page or from
   civitai.com to `http://127.0.0.1:…` is a `Sec-Fetch-Site: cross-site`
   navigation, while a typed URL is `none`, which is why typing the same
-  address works. The extension opens every LoRA Manager page through
+  address works. The extension opens every MooBox LM page through
   `browser.tabs.create` (click, Enter, ctrl/cmd-click and middle click on
-  the popup links, the settings page buttons, *Open in LoRA Manager* on the
+  the popup links, the settings page buttons, *Open in MooBox LM* on the
   model panel), which the browser treats as its own navigation.
   Right-click > *Open link in new tab* on a popup link cannot be
   intercepted and can still get the 403; click the link instead or type
@@ -823,21 +805,21 @@ The popup and the settings page say which kind of failure occurred:
   check with a CORS header middleware (ComfyUI's `server.py` installs one
   or the other), so it also removes this 403, at the cost of the
   cross-site protection.
-- **HTTP 403 `csrf_blocked`** (*LoRA Manager blocked the request as
-  cross-site*): LoRA Manager's request guard rejected a state-changing GET
+- **HTTP 403 `csrf_blocked`** (*MooBox LM blocked the request as
+  cross-site*): MooBox LM's request guard rejected a state-changing GET
   (download, queue or history action; see *Request guard* above). The
   browser sent the request without an extension `Origin` and with a
-  `Sec-Fetch-Site` other than `none`/`same-origin`. Update LoRA Manager (the
-  fork) and this extension, restart ComfyUI and reload the extension
+  `Sec-Fetch-Site` other than `none`/`same-origin`. Update MooBox LM and this extension, restart ComfyUI and reload the extension
   (`chrome://extensions` or `about:debugging`). Also check that the address
   in the settings is the ComfyUI server itself, not a reverse proxy that
   rewrites or strips the `Origin` / `Sec-Fetch-*` headers. The ComfyUI
   console logs the first block per origin (`py.utils.request_guard`) with
   the headers it saw.
 - **"This backend has no queue worker"** in the popup: ComfyUI runs a
-  LoRA Manager build without the server-side queue worker (e.g. upstream);
-  switch to the fork and restart ComfyUI.
-- **"LoRA Manager's queue worker is not running"**: the backend has the
+  backend without the server-side queue worker (e.g. upstream
+  ComfyUI-Lora-Manager, which is not supported); use MooBox LM and restart
+  ComfyUI.
+- **"MooBox LM's queue worker is not running"**: the backend has the
   worker but its loop stopped (`worker.loop_running: false`); restart
   ComfyUI and check its console.
 - **Ctrl+Shift+H** is also Firefox's shortcut for the history library; use the
@@ -848,7 +830,7 @@ The popup and the settings page say which kind of failure occurred:
 ```
 src/
   lib/            logo, api client, error classification, address normalization, URL parsing, Civitai origin, LM links, formatting, settings, messages, popup state machine, timeouts, sidebar anchor, extension version, types
-  background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (/lm-ui/ probe, open in LoRA Manager)
+  background/     queue (queue reads, actions, badge; no download starts), status-cache, lm-ui (open in MooBox LM)
   content/        model panel, card badges, styles
   entrypoints/    background, civitai.content, popup/, options/
 config/manifest.ts  manifest fields (name, icons, permissions, Firefox add-on id, data consent, minimum Firefox version, zip names)

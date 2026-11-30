@@ -21,8 +21,8 @@ export const GECKO_ID = 'moobox-lm@local';
  */
 export const FIREFOX_MIN_VERSION = '140.0';
 
-/** Product name (manifest `name`, page headings). */
-export const PRODUCT_NAME = 'MooBox LM';
+/** Product name (manifest `name`, page headings). The backend is "MooBox LM"; this extension is its companion. */
+export const PRODUCT_NAME = 'MooBox LM Companion';
 
 /** Extension icon sizes; files in public/icon/<size>.png (made by `bun run icons`). */
 export const ICON_SIZES = [16, 32, 48, 96, 128] as const;
@@ -41,14 +41,14 @@ const LOOPBACK_HOSTS = ['http://127.0.0.1/*', 'http://localhost/*'];
 export function extensionManifest(browser: string) {
   return {
     name: PRODUCT_NAME,
-    description: 'Private companion for LoRA Manager: send Civitai models to the ComfyUI LoRA Manager download queue.',
+    description: 'Private companion for MooBox LM: send Civitai models to the MooBox LM download queue.',
     icons: ICONS,
     // activeTab: the popup reads the active tab URL (supported-site notice)
     // without the broad `tabs` permission; granted when the toolbar button is clicked.
     permissions: ['storage', 'alarms', 'activeTab'],
     host_permissions: LOOPBACK_HOSTS,
     optional_host_permissions: ['http://*/*', 'https://*/*'],
-    action: { default_title: `${PRODUCT_NAME}: LoRA Manager downloads`, default_icon: ICONS },
+    action: { default_title: `${PRODUCT_NAME}: MooBox LM downloads`, default_icon: ICONS },
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {

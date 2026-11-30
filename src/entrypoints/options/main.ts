@@ -1,15 +1,7 @@
 import { browser } from 'wxt/browser';
 import { hostCheckHint, needsRuntimePermission, normalizeBackendAddress, originPattern, PORT_PRESETS } from '@/lib/address';
 import { h } from '@/lib/dom';
-import {
-  interfaceStatusText,
-  lmLinks,
-  organizeHint,
-  sanitizeInterfacePref,
-  settingsHint,
-  type LmInterface,
-  type LmLinks,
-} from '@/lib/lm-links';
+import { lmLinks, LM_AUTO_ORGANIZE_HINT, LM_SETTINGS_HINT, type LmLinks } from '@/lib/lm-links';
 import { CIVITAI_MATCH_PATTERNS } from '@/lib/civitai-origin';
 import { send } from '@/lib/messages';
 import { openBackendLink } from '@/lib/open-link';
@@ -28,8 +20,6 @@ const statusText = $<HTMLSpanElement>('status-text');
 const permRow = $<HTMLDivElement>('perm-row');
 const permText = $<HTMLSpanElement>('perm-text');
 const linkOrigin = $<HTMLSelectElement>('linkOrigin');
-const interfaceSelect = $<HTMLSelectElement>('lmInterface');
-const interfaceStatus = $<HTMLParagraphElement>('lm-interface-status');
 const toggles = ['showModelPanel', 'showCardBadges', 'hideInLibrary', 'hideCreateButton'] as const;
 
 /** The background health check itself times out after 4 s. */
@@ -41,7 +31,7 @@ function setStatus(state: 'ok' | 'warn' | 'err' | 'idle', text: string): void {
   statusText.textContent = text;
 }
 
-/** Hint about LoRA Manager's Host check, only for an address with a hostname (not an IP or localhost). */
+/** Hint about MooBox LM's Host check, only for an address with a hostname (not an IP or localhost). */
 function updateHostHint(): void {
   const text = hostCheckHint(address.value);
   hostHint.textContent = text ?? '';
@@ -94,8 +84,6 @@ async function testConnection(): Promise<void> {
   const line = connectionStatusLine(health, where);
   // A newer check (e.g. after saving a new address) owns the status line.
   if (run === testRun) setStatus(line.cls, line.text);
-  // An explicit check also re-probes the interface (the backend may have been updated).
-  if (run === testRun) await refreshInterface(true);
 }
 
 function saveAddress(raw: string): void {
@@ -150,13 +138,12 @@ async function init(): Promise<void> {
   address.addEventListener('input', updateHostHint);
   $<HTMLButtonElement>('test').addEventListener('click', () => void testConnection());
 
-  // Links open the interface chosen above (see refreshInterface); the
-  // classic UI has no deep links for settings or organize, so a hint says
-  // where to click.
-  renderInterfaceHints();
+  // There are no deep links for organize, so a hint says where to click.
+  $<HTMLParagraphElement>('lm-settings-hint').textContent = `MooBox LM settings: ${LM_SETTINGS_HINT}`;
+  $<HTMLParagraphElement>('lm-organize-hint').textContent = `Auto organize: ${LM_AUTO_ORGANIZE_HINT}`;
   const openLm = (which: keyof LmLinks) => async () => {
     const { backendUrl } = await getSettings().catch(() => DEFAULT_SETTINGS);
-    await openBackendLink(lmLinks(backendUrl, lmUi)[which]);
+    await openBackendLink(lmLinks(backendUrl)[which]);
   };
   for (const [id, which] of [
     ['open-lm-library', 'library'],
@@ -183,13 +170,6 @@ async function init(): Promise<void> {
   }
   linkOrigin.value = settings.linkOrigin;
   linkOrigin.addEventListener('change', () => saveSetting({ linkOrigin: linkOrigin.value }));
-  interfaceSelect.value = settings.lmInterface;
-  interfaceSelect.addEventListener('change', () => {
-    const pref = sanitizeInterfacePref(interfaceSelect.value);
-    void updateSettings({ lmInterface: pref })
-      .then(() => refreshInterface(false))
-      .catch((err: unknown) => setStatus('err', `Could not save the setting: ${errorMessage(err)}`));
-  });
 
   void refreshPermissionRow(settings.backendUrl);
   void testConnection();
@@ -207,28 +187,6 @@ function renderVersion(): void {
   el.replaceChildren(h('span', { class: 'sr-only' }, 'Extension version '), version);
   el.title = `Extension version ${version}`;
   el.hidden = !version;
-}
-
-let lmUi: LmInterface = 'classic';
-
-function renderInterfaceHints(): void {
-  $<HTMLParagraphElement>('lm-settings-hint').textContent = `LoRA Manager settings: ${settingsHint(lmUi)}`;
-  $<HTMLParagraphElement>('lm-organize-hint').textContent = `Auto organize: ${organizeHint(lmUi)}`;
-  // Only the modern UI has a downloads page.
-  $<HTMLButtonElement>('open-lm-downloads').hidden = lmUi !== 'modern';
-}
-
-/** Ask the background which UI the links use (probes /lm-ui/; `force` skips its cache). */
-async function refreshInterface(force: boolean): Promise<void> {
-  const res = await settle(send({ type: 'lm-interface', force }, { timeoutMs: HEALTH_TIMEOUT_MS }));
-  if (!res.ok) {
-    interfaceStatus.textContent = `Could not check the interfaces: ${res.error.message}. Links open the classic pages.`;
-    lmUi = 'classic';
-  } else {
-    lmUi = res.value.ui;
-    interfaceStatus.textContent = interfaceStatusText(res.value.pref, res.value.availability, lmUi);
-  }
-  renderInterfaceHints();
 }
 
 void init();

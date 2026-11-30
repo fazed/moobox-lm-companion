@@ -73,7 +73,7 @@ describe('stateFromPoll', () => {
     expect(s).toEqual(failed(err, true));
     expect(statusIndicator(s)).toEqual({ cls: 'warn', label: 'Connected, but the queue request failed' });
     const view = describeFailure(err, URL_, true);
-    expect(view.heading).toBe('LoRA Manager responded with an error (HTTP 500)');
+    expect(view.heading).toBe('MooBox LM responded with an error (HTTP 500)');
     expect(view.summary).toMatch(/reachable, but loading the queue failed/);
     expect(view.detail).toBe('queue table locked');
     expect(view.hint).toMatch(/ComfyUI console/);
@@ -109,9 +109,9 @@ describe('statusIndicator', () => {
 describe('describeFailure', () => {
   it('unreachable names the address and hints at ComfyUI', () => {
     const v = describeFailure({ kind: 'unreachable', message: `Backend unreachable (${URL_})`, status: 0 }, URL_);
-    expect(v.heading).toBe(`Can't reach LoRA Manager at ${URL_}`);
+    expect(v.heading).toBe(`Can't reach MooBox LM at ${URL_}`);
     expect(v.detail).toMatch(/No connection/);
-    expect(v.hint).toMatch(/ComfyUI with LoRA Manager is running/);
+    expect(v.hint).toMatch(/ComfyUI with MooBox LM is running/);
     expect(v.hint).not.toMatch(/grant the extension access/);
     expect(v.tone).toBe('err');
     expect(describeFailure({ kind: 'unreachable', message: 'Backend timeout (x)', status: 0 }, URL_).detail).toMatch(/timeout/);
@@ -136,7 +136,7 @@ describe('describeFailure', () => {
 
   it('server-error without health ok has no "reachable" summary', () => {
     const v = describeFailure({ kind: 'server-error', message: 'HTTP 503: down', status: 503 }, URL_);
-    expect(v.heading).toBe('LoRA Manager responded with an error (HTTP 503)');
+    expect(v.heading).toBe('MooBox LM responded with an error (HTTP 503)');
     expect(v.summary).toBeUndefined();
   });
 
@@ -146,7 +146,7 @@ describe('describeFailure', () => {
       URL_,
       true,
     );
-    expect(v.heading).toBe("This LoRA Manager version doesn't support the download queue");
+    expect(v.heading).toBe("This MooBox LM version doesn't support the download queue");
     expect(v.hint).toContain(FORK_BUILD_HINT);
     expect(v.detail).toBe('HTTP 404 on /api/lm/downloads/queue.');
     const health = describeFailure({ kind: 'not-supported', message: 'x', status: 404, endpoint: '/api/lm/health-check' }, URL_);
@@ -155,12 +155,12 @@ describe('describeFailure', () => {
 
   it('bad-response', () => {
     const v = describeFailure({ kind: 'bad-response', message: 'Unexpected response from /api/lm/downloads/queue (not a JSON object)' }, URL_, true);
-    expect(v.heading).toBe('LoRA Manager sent an unexpected response');
+    expect(v.heading).toBe('MooBox LM sent an unexpected response');
     expect(v.detail).toMatch(/not a JSON object/);
   });
 
   it('unknown', () => {
-    expect(describeFailure({ kind: 'unknown', message: 'weird' }, URL_).heading).toBe('The request to LoRA Manager failed');
+    expect(describeFailure({ kind: 'unknown', message: 'weird' }, URL_).heading).toBe('The request to MooBox LM failed');
   });
 
   it('shares the no-queue-worker wording', () => {
@@ -186,14 +186,14 @@ describe('connectionStatusLine (options page)', () => {
     const forbidden = connectionStatusLine(ok({ ok: false, backendUrl: URL_, error: 'HTTP 403', errorKind: 'forbidden', status: 403 }), where);
     expect(forbidden.text).toMatch(/^Connected to .*, but ComfyUI rejected the request .*--enable-cors-header/);
     const server = connectionStatusLine(ok({ ok: false, backendUrl: URL_, error: 'HTTP 500: boom', errorKind: 'server-error', status: 500 }), where);
-    expect(server).toEqual({ cls: 'warn', text: `Connected to ${URL_}, but LoRA Manager responded with an error (HTTP 500): boom` });
+    expect(server).toEqual({ cls: 'warn', text: `Connected to ${URL_}, but MooBox LM responded with an error (HTTP 500): boom` });
     const missing = connectionStatusLine(
       ok({ ok: false, backendUrl: URL_, error: 'HTTP 404: Not Found', errorKind: 'not-supported', status: 404, endpoint: '/api/lm/health-check' }),
       where,
     );
-    expect(missing.text).toMatch(/^Connected to .*, but this LoRA Manager version doesn't support the health check \(HTTP 404\)/);
+    expect(missing.text).toMatch(/^Connected to .*, but this MooBox LM version doesn't support the health check \(HTTP 404\)/);
     const bad = connectionStatusLine(ok({ ok: false, backendUrl: URL_, error: 'not JSON', errorKind: 'bad-response' }), where);
-    expect(bad.text).toMatch(/^Connected to .*, but LoRA Manager sent an unexpected response/);
+    expect(bad.text).toMatch(/^Connected to .*, but MooBox LM sent an unexpected response/);
   });
 });
 

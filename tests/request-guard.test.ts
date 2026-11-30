@@ -1,6 +1,6 @@
 /**
  * The backend's request guard for state-changing GET routes
- * (py/utils/request_guard.py in the LoRA Manager fork): a blocked request
+ * (py/utils/request_guard.py in the MooBox LM fork): a blocked request
  * answers HTTP 403 `{success: false, error: 'Cross-site request blocked: ...',
  * code: 'csrf_blocked'}`. ComfyUI's own origin check answers a plain 403
  * without a JSON body. The extension must tell the two apart, and it must
@@ -41,7 +41,7 @@ describe('csrf_blocked classification', () => {
   });
 
   it('recognises the csrf message text (string fallback)', () => {
-    expect(kindFromMessage('HTTP 403: LoRA Manager blocked the request as cross-site (csrf_blocked).')).toEqual({
+    expect(kindFromMessage('HTTP 403: MooBox LM blocked the request as cross-site (csrf_blocked).')).toEqual({
       kind: 'csrf-blocked',
       status: 403,
     });
@@ -104,12 +104,12 @@ describe('csrf-blocked in the popup and options page', () => {
   it('has its own status, banner and status line, distinct from the origin check', () => {
     const ind = statusIndicator({ phase: 'failed', backendUrl: BASE, failure, healthOk: false });
     expect(ind.cls).toBe('err');
-    expect(ind.label).toMatch(/LoRA Manager/);
+    expect(ind.label).toMatch(/MooBox LM/);
     expect(ind.label).not.toMatch(/ComfyUI/);
 
     const view = describeFailure(failure, BASE);
-    expect(view.heading).toMatch(/LoRA Manager blocked the request as cross-site/);
-    expect(view.hint).toMatch(/Update LoRA Manager/);
+    expect(view.heading).toMatch(/MooBox LM blocked the request as cross-site/);
+    expect(view.hint).toMatch(/Update MooBox LM/);
     expect(view.hint).toMatch(/reload the extension/i);
     expect(view.hint).toMatch(/proxy/);
     expect(view.hint).not.toMatch(/enable-cors-header/);
@@ -151,14 +151,9 @@ describe('no custom request headers', () => {
   }
 
   it('the API client sends none on any endpoint', async () => {
-    record((url) =>
-      new URL(url).pathname === '/lm-ui/'
-        ? new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
-        : json({ success: true, queue: [], stats: {}, items: [], results: [], versions: [], item: { download_id: 'd' } }),
-    );
+    record(() => json({ success: true, queue: [], stats: {}, items: [], results: [], versions: [], item: { download_id: 'd' } }));
     const api = new LmApi(BASE);
     await api.healthCheck();
-    await api.probeModernUi();
     await api.modelVersionsStatus(1, { refresh: true });
     await api.libraryFilesOfModel('loras', 1);
     await api.checkModelsExist([1, 2]);
@@ -182,7 +177,7 @@ describe('no custom request headers', () => {
     await api.deleteHistoryItem('d', 1);
     await api.clearHistory();
 
-    expect(seen).toHaveLength(24);
+    expect(seen).toHaveLength(23);
     for (const { url, init } of seen) {
       expect(init, url).toBeDefined();
       expect(init!.method, url).toBe('GET');
@@ -213,14 +208,12 @@ describe('no custom request headers', () => {
     await fakeBrowser.storage.local.set({ settings: { backendUrl: BASE } });
     const queue = await import('@/background/queue');
     const status = await import('@/background/status-cache');
-    const lmUi = await import('@/background/lm-ui');
     await queue.snapshot();
     await queue.enqueue({ modelId: 1, versionId: 2, modelName: 'M', versionName: 'v', thumbnailUrl: 't', startNow: true });
     await queue.queueAction('top', 'd1');
     await queue.setQueuePaused(true);
     await status.modelStatus(1, { wait: true });
     await status.cardsStatus([1, 2]);
-    await lmUi.modernUiAvailability({ force: true });
 
     expect(seen.length).toBeGreaterThan(8);
     for (const { url, init } of seen) expect(customHeaders(init), url).toEqual([]);

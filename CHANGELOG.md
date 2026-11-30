@@ -9,6 +9,26 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+### Changed
+
+- The extension is now **MooBox LM Companion** (manifest name, toolbar title,
+  popup header, settings page); the backend it works with is **MooBox LM**,
+  and all visible "LoRA Manager" wording now says MooBox LM. The Firefox
+  add-on id, the zip file names, the storage keys and the backend API paths
+  are unchanged.
+- New logo: the MooBox LM web UI's outline box-with-ears mark on a `#111111`
+  tile (the web UI's favicon), in the popup, on the settings page and as
+  toolbar and store icons.
+- The extension supports the MooBox LM backend only (not upstream
+  ComfyUI-Lora-Manager). Links always open the MooBox LM web UI at `/lm-ui/`.
+
+### Removed
+
+- The *LoRA Manager interface* setting (Automatic / Modern / Classic) and the
+  `/lm-ui/` probe behind it. A stored `lmInterface` value is ignored and
+  dropped the next time the settings are saved. The classic `/loras` pages
+  were removed from the backend, so there is no fallback to them.
+
 ## [0.4.0] - 2026-11-28
 
 ### Changed

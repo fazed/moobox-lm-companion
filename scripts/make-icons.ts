@@ -1,8 +1,9 @@
 /**
  * `bun run icons`: regenerate the logo files from src/lib/logo.ts.
  *
- * Writes assets/logo-mark.svg, assets/logo-tile.svg and the extension icons
- * public/icon/{16,32,48,96,128}.png (the tile, rendered by scripts/icon-render.ts).
+ * Writes assets/logo-mark.svg, assets/logo-tile.svg (the MooBox LM favicon) and
+ * the extension icons public/icon/{16,32,48,96,128}.png (the tile, rendered by
+ * scripts/icon-render.ts).
  * The PNGs are committed, so builds never need an image library.
  */
 import { ICON_SIZES } from '../config/manifest';

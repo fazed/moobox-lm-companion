@@ -1,6 +1,6 @@
 {
   "name": "lora-manager-browser-extension",
-  "description": "Private Civitai companion for the ComfyUI LoRA Manager backend",
+  "description": "Private Civitai companion for the MooBox LM backend",
   "private": true,
   "version": "0.4.0",
   "type": "module",

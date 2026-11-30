@@ -1,5 +1,5 @@
 /**
- * Compatibility with the current LoRA Manager fork (queue worker, pause-all,
+ * Compatibility with the current MooBox LM fork (queue worker, pause-all,
  * destination column, version-list cache, 429 with retryAfter). Payloads are
  * copied from the live backend's read-only GETs and from the handlers in
  * py/routes/handlers/{model,misc}_handlers.py and
@@ -263,7 +263,7 @@ describe('worker notices in the popup', () => {
     const limited = worker({ rate_limited: true, retry_after: 42, rate_limited_until: NOW / 1000 + 9999, rate_limit_error: '429 Too Many Requests' });
     expect(rateLimitSeconds(limited, NOW)).toBe(42);
     expect(workerNotices(limited, 0, NOW)[0]!.text).toBe(
-      'Civitai rate limit (429 Too Many Requests): LoRA Manager starts the next download in about 42 s.',
+      'Civitai rate limit (429 Too Many Requests): MooBox LM starts the next download in about 42 s.',
     );
     expect(rateLimitSeconds(worker({ rate_limited: true, retry_after: 0, rate_limited_until: NOW / 1000 + 10 }), NOW)).toBe(10);
     expect(rateLimitSeconds(worker({ rate_limited: false, retry_after: 0, rate_limited_until: null }), NOW)).toBe(0);

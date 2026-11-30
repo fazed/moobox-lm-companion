@@ -15,18 +15,18 @@ export const ERROR_KINDS = [
   /** HTTP 403: ComfyUI's origin check (plain 403, no JSON body). */
   'forbidden',
   /**
-   * HTTP 403 with `code: "csrf_blocked"`: LoRA Manager's request guard
+   * HTTP 403 with `code: "csrf_blocked"`: MooBox LM's request guard
    * rejected a state-changing GET as cross-site (fork, py/utils/request_guard.py).
    */
   'csrf-blocked',
   /**
-   * HTTP 403 with `code: "host_not_allowed"`: LoRA Manager's Host check (anti
+   * HTTP 403 with `code: "host_not_allowed"`: MooBox LM's Host check (anti
    * DNS-rebinding) refused a hostname that is not loopback and not listed in
    * its `allowed_hosts` setting.
    */
   'host-not-allowed',
   /**
-   * HTTP 429: Civitai rate-limits LoRA Manager (e.g. model-versions-status
+   * HTTP 429: Civitai rate-limits MooBox LM (e.g. model-versions-status
    * answers `{error, retryAfter}` with 429). Temporary; retry later.
    */
   'rate-limited',
@@ -81,10 +81,10 @@ export const CSRF_BLOCKED_CODE = 'csrf_blocked';
 
 /** What to do about a csrf_blocked answer (popup, options page, panel). */
 export const CSRF_BLOCKED_HINT =
-  'Update LoRA Manager and this extension, then reload the extension. Also check that the address in the settings is the ComfyUI server itself, not a proxy that rewrites request headers.';
+  'Update MooBox LM and this extension, then reload the extension. Also check that the address in the settings is the ComfyUI server itself, not a proxy that rewrites request headers.';
 
 /** Error text of an LmApiError for a csrf_blocked answer (shown as is in the panel and popup). */
-export const CSRF_BLOCKED_MESSAGE = `HTTP 403: LoRA Manager blocked the request as cross-site (csrf_blocked). ${CSRF_BLOCKED_HINT}`;
+export const CSRF_BLOCKED_MESSAGE = `HTTP 403: MooBox LM blocked the request as cross-site (csrf_blocked). ${CSRF_BLOCKED_HINT}`;
 
 /** True for the request guard's JSON body `{success: false, error, code: "csrf_blocked"}`. */
 export function isCsrfBlockedBody(body: unknown): boolean {
@@ -98,7 +98,7 @@ export const HOST_NOT_ALLOWED_CODE = 'host_not_allowed';
 
 /** What to do about a host_not_allowed answer (popup, options page, panel). */
 export const HOST_NOT_ALLOWED_HINT =
-  "Use the IP address (e.g. 127.0.0.1) in this extension's address setting, or add the hostname to LoRA Manager's allowed_hosts setting (or the environment variable LORA_MANAGER_ALLOWED_HOSTS, comma-separated).";
+  "Use the IP address (e.g. 127.0.0.1) in this extension's address setting, or add the hostname to MooBox LM's allowed_hosts setting (or the environment variable LORA_MANAGER_ALLOWED_HOSTS, comma-separated).";
 
 /** True for the Host check's JSON body `{success: false, error, code: "host_not_allowed"}`. */
 export function isHostNotAllowedBody(body: unknown): boolean {
@@ -117,7 +117,7 @@ export function hostFromNotAllowedError(error: unknown): string | undefined {
 export function hostNotAllowedMessage(host?: string): string {
   const safe = host && /^[A-Za-z0-9.:_\-[\]]+$/.test(host) ? host : undefined;
   const what = safe ? `the hostname ${safe}` : 'this hostname';
-  return `HTTP 403: LoRA Manager refuses ${what} (Host not allowed, host_not_allowed). ${HOST_NOT_ALLOWED_HINT}`;
+  return `HTTP 403: MooBox LM refuses ${what} (Host not allowed, host_not_allowed). ${HOST_NOT_ALLOWED_HINT}`;
 }
 
 const HOST_TEXT_RE = /\bhost_not_allowed\b|\bhost not allowed\b/i;

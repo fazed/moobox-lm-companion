@@ -1,5 +1,5 @@
 /**
- * Open a LoRA Manager (backend) page in a new tab.
+ * Open a MooBox LM (backend) page in a new tab.
  *
  * ComfyUI's own origin check (origin_only_middleware in ComfyUI's server.py)
  * answers HTTP 403 to any request with `Sec-Fetch-Site: cross-site`. In

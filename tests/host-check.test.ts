@@ -1,5 +1,5 @@
 /**
- * The fork's Host check (anti DNS-rebinding): a request to a LoRA Manager
+ * The fork's Host check (anti DNS-rebinding): a request to a MooBox LM
  * route whose `Host` is a domain name that is neither loopback nor listed in
  * the setting `allowed_hosts` answers HTTP 403 `{success: false, error:
  * 'Host not allowed: <host>. ...', code: 'host_not_allowed'}`. IP addresses,
@@ -49,7 +49,7 @@ describe('host_not_allowed classification', () => {
   it('keeps a bare 403 as the origin check and csrf_blocked as the request guard', () => {
     expect(kindForStatus(403)).toBe('forbidden');
     expect(classifyError({ error: 'nope', status: 403 }).kind).toBe('forbidden');
-    expect(kindFromMessage('HTTP 403: LoRA Manager blocked the request as cross-site (csrf_blocked).').kind).toBe('csrf-blocked');
+    expect(kindFromMessage('HTTP 403: MooBox LM blocked the request as cross-site (csrf_blocked).').kind).toBe('csrf-blocked');
     expect(kindFromMessage('HTTP 403: ComfyUI rejected the request (origin check).').kind).toBe('forbidden');
   });
 
@@ -133,7 +133,7 @@ describe('host-not-allowed in the popup and options page', () => {
   it('has its own status, banner and status line', () => {
     const ind = statusIndicator({ phase: 'failed', backendUrl: BASE, failure, healthOk: false });
     expect(ind.cls).toBe('err');
-    expect(ind.label).toMatch(/LoRA Manager/);
+    expect(ind.label).toMatch(/MooBox LM/);
     expect(ind.label).toMatch(/hostname/i);
     expect(ind.label).not.toMatch(/ComfyUI|cross-site/);
 
@@ -144,7 +144,7 @@ describe('host-not-allowed in the popup and options page', () => {
     expect(view.hint).toMatch(/IP address/);
     expect(view.hint).toMatch(/allowed_hosts/);
     expect(view.hint).toMatch(/LORA_MANAGER_ALLOWED_HOSTS/);
-    expect(view.hint).not.toMatch(/enable-cors-header|Update LoRA Manager/);
+    expect(view.hint).not.toMatch(/enable-cors-header|Update MooBox LM/);
 
     const line = connectionStatusLine(
       { ok: true, value: { ok: false, backendUrl: BASE, error: hostNotAllowedMessage('comfy.lan'), errorKind: 'host-not-allowed', status: 403 } },
@@ -255,7 +255,7 @@ describe('settings page hint for hostnames', () => {
 
   it('has the agreed wording', () => {
     expect(HOST_CHECK_HINT).toBe(
-      "If LoRA Manager refuses the connection with 'Host not allowed', add this hostname to LoRA Manager's allowed_hosts setting or use the IP address.",
+      "If MooBox LM refuses the connection with 'Host not allowed', add this hostname to MooBox LM's allowed_hosts setting or use the IP address.",
     );
   });
 

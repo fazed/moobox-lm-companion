@@ -1,5 +1,5 @@
 /**
- * Thin client for the LoRA Manager backend. Only GET endpoints are used:
+ * Thin client for the MooBox LM backend. Only GET endpoints are used:
  * ComfyUI's origin check rejects extension POSTs, and the backend exposes
  * GET aliases for everything the companion extension needs.
  *
@@ -63,9 +63,6 @@ export function retryAfterMsOf(body: unknown): number | undefined {
   return Number.isFinite(secs) && secs > 0 ? Math.round(secs * 1000) : undefined;
 }
 
-/** Result of probing `<backend>/lm-ui/`: served, definitely missing, or unknown (no answer). */
-export type ModernUiProbe = 'available' | 'missing' | 'unknown';
-
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export class LmApi {
@@ -115,12 +112,12 @@ export class LmApi {
     }
 
     if (!res.ok) {
-      // LoRA Manager's request guard (state-changing GET routes): always an
+      // MooBox LM's request guard (state-changing GET routes): always an
       // error, also where other error bodies are returned to the caller.
       if (res.status === 403 && isCsrfBlockedBody(body)) {
         throw new LmApiError(CSRF_BLOCKED_MESSAGE, 403, { kind: 'csrf-blocked', endpoint: path });
       }
-      // LoRA Manager's Host check (anti DNS-rebinding, every LM route): the
+      // MooBox LM's Host check (anti DNS-rebinding, every LM route): the
       // configured hostname is not allowed; same treatment as csrf_blocked.
       if (res.status === 403 && isHostNotAllowedBody(body)) {
         const host = hostFromNotAllowedError((body as { error?: unknown }).error);
@@ -156,31 +153,6 @@ export class LmApi {
 
   healthCheck(): Promise<{ status: string }> {
     return this.get('/api/lm/health-check', undefined, { timeoutMs: 4000 });
-  }
-
-  /**
-   * Does the backend serve the modern web UI at /lm-ui/? Read-only GET of
-   * the SPA's index (about 2 KB of HTML). 200 + HTML = available; 404 (older
-   * backend) or 503 (UI not built) = missing; no answer = unknown.
-   */
-  async probeModernUi(timeoutMs = 4000): Promise<ModernUiProbe> {
-    let res: Response;
-    try {
-      res = await fetch(this.url('/lm-ui/'), {
-        method: 'GET',
-        credentials: 'omit',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch {
-      return 'unknown';
-    }
-    // Do not keep the body around; only status and type matter.
-    void res.body?.cancel().catch(() => undefined);
-    if (res.ok) return /text\/html/i.test(res.headers.get('content-type') ?? '') ? 'available' : 'missing';
-    if (res.status === 404 || res.status === 405 || res.status === 503) return 'missing';
-    return 'unknown';
   }
 
   /**
