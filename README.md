@@ -726,20 +726,33 @@ names (`moobox-lm-<version>-<browser>.zip`) did not change with the name. The
 id follows the product name since 0.4.0 (a one-time change that made a new
 add-on; see [Migrating to 0.4.0](#migrating-to-040)).
 
-**Logo**: the same mark as the MooBox LM web UI: an outline box with ears and
-two eyes on a 24x24 grid, drawn with a 1.75 stroke and round joins (the eyes
-are two dots, stroke 2.4 with round caps). The tile is the web UI's favicon:
-the mark in white on a `#111111` rounded square (radius 6 of 32), the 24 grid
-scaled by 4/3 so the box spans 24 of the 32 units. The popup header and the
-settings page show the same mark, inlined from `src/lib/logo.ts`, in a 32 px
-tile.
+**Logo**: the MooBox LM web UI's brand mark (`ui/src/components/BrandMark.vue`
+in MooBox LM), so the extension and the app it talks to share one logo: a box
+with two ear points and two eyes, a 24x24 outline glyph. The mark is always
+monochrome: a `currentColor` stroke with no fill and no colours of its own,
+so whatever contains it sets its colour. The tile is the web UI's favicon
+(`ui/public/favicon.svg`): the mark in white on a `#111111` rounded square
+(radius 6 of 32), the 24 grid scaled by 4/3 so the box spans 24 of the 32
+units. The popup header and the settings page show the same mark, inlined
+from `src/lib/logo.ts`, in a 32 px tile.
 
-- `assets/logo-mark.svg`: the mark alone, `stroke="currentColor"`, 24x24
-  `viewBox`, no size. Use it wherever the colour comes from the context.
+- `assets/logo-mark.svg`: the mark alone, exactly as `BrandMark.vue` draws it:
+  `fill="none"`, `stroke="currentColor"`, stroke 1.75, round joins, eyes as
+  round-capped dots of 2.4, 24x24 `viewBox`, no size. Use it wherever the
+  colour comes from the context.
 - `assets/logo-tile.svg`: the app tile, identical to the web UI's
   `favicon.svg`.
 - `public/icon/{16,32,48,96,128}.png`: the tile as extension icons
   (`icons` and `action.default_icon` in both manifests).
+
+Small icon sizes: at 16 px the UI's 1.75/24 stroke would be about one pixel
+wide, with eyes 1.6 px across, too faint for the toolbar. So the 16, 32 and
+48 px icons keep the same shape and about the favicon's proportions, with a
+thicker outline and bolder eyes, and place it so the box sides and bottom sit
+on pixel centres (crisp one-pixel lines at 16 px): outline 1.25 / 2.5 / 3.5 px
+and eyes 2.2 / 3.5 / 5 px at 16 / 32 / 48 px (`SMALL_ICON_GRID` in
+`src/lib/logo.ts`). The 96 and 128 px icons and both SVGs use the favicon's
+geometry unchanged.
 
 The mark, for inlining in other projects:
 
@@ -748,14 +761,16 @@ The mark, for inlining in other projects:
 ```
 
 **Regenerate** after changing the mark or the colours in `src/lib/logo.ts`
-(the single source: paths, strokes, colours, placement): `bun run icons`
-rewrites both SVGs and the PNGs (`scripts/make-icons.ts`; the icon is drawn
-by `scripts/icon-render.ts` with the dependency-free rasterizer
-`scripts/raster.ts`, which fills paths and samples strokes, so no image
-library or native code is needed). Commit the results; builds use the
-committed files. Tests pin the mark, check that the SVG files match
-`src/lib/logo.ts`, that every committed PNG equals a fresh render, and that
-the 16 px icon is symmetric with its eyes and hollow box in place.
+(the single source: paths, stroke widths, tile placement, small-icon grid,
+colours): `bun run icons` rewrites both SVGs and the PNGs
+(`scripts/make-icons.ts`; the icon is drawn by `scripts/icon-render.ts` with
+the dependency-free rasterizer `scripts/raster.ts`, which strokes the outline
+analytically with round joins and caps, so no image library or native code
+is needed). Commit the results; builds use the committed files. Tests pin
+the mark to `BrandMark.vue` and the tile to `favicon.svg`, check that the SVG files match
+`src/lib/logo.ts`, that every committed PNG equals a fresh render, that the
+small sizes stay on the pixel grid, and that the 16 px icon is symmetric with
+crisp sides, an empty inside and solid eyes.
 
 ## Permissions
 

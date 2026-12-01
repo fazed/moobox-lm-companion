@@ -110,8 +110,8 @@ header h1 { font-size: var(--lm-font-size-sm); font-weight: var(--lm-font-weight
 /*
  * Logo tile: the MooBox LM mark (src/lib/logo.ts), the same tile as the
  * MooBox LM web UI's favicon: white outline mark on a #111111 rounded square
- * (32 px, 6 px radius). The 24-unit mark fills the 32 px tile (scale 4/3,
- * so the box spans 24 px). It fits the header's two-line title, so the popup
+ * (32 px, 6 px radius). The 24-unit mark fills the 32 px tile
+ * (LOGO_MARK_RATIO 1, scale 4/3, so the box spans 24 px). It fits the header's two-line title, so the popup
  * header keeps its height.
  */
 .logo-tile {

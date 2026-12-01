@@ -1,31 +1,67 @@
 /**
  * A tiny, dependency-free vector rasterizer and PNG encoder for the logo.
  *
- * Fills SVG path data (M/L/H/V/C/Q/A/Z, absolute and relative; arcs are
- * circular) with the even-odd rule and anti-aliases it: exact horizontal
- * span coverage per pixel, 16 sub-rows per pixel row. Strokes (round joins
- * and caps) are sampled on a sub-pixel grid. Deterministic: the same input
- * always gives the same bytes. Used by scripts/make-icons.ts (`bun run icons`).
+ * Fills SVG path data (M/L/H/V/C/Q/A/Z, absolute and relative) with the
+ * even-odd rule and anti-aliases it: exact horizontal span coverage per
+ * pixel, 16 sub-rows per pixel row. Strokes paths analytically (distance to
+ * the flattened outline, round joins and caps, 16x16 samples on edge
+ * pixels) for the outline logo. Deterministic: the same input always
+ * gives the same bytes. Used by scripts/make-icons.ts (`bun run icons`).
  */
 
 export type Pt = [number, number];
 export type Rgb = [number, number, number];
 
-/** A flattened subpath; `closed` when it ended with Z. */
-export interface Subpath {
-  pts: Pt[];
-  closed: boolean;
+/** A flattened subpath: its points and whether it ends with Z (closed). */
+export type Subpath = { pts: Pt[]; closed: boolean };
+
+/** Points of an SVG elliptical arc from `s` (endpoint parameterization, SVG 1.1 F.6.5), excluding `s`. */
+function arcPoints(s: Pt, rx: number, ry: number, rot: number, large: boolean, sweep: boolean, e: Pt, steps: number): Pt[] {
+  if (rx === 0 || ry === 0 || (s[0] === e[0] && s[1] === e[1])) return [e];
+  rx = Math.abs(rx);
+  ry = Math.abs(ry);
+  const phi = (rot * Math.PI) / 180;
+  const cos = Math.cos(phi);
+  const sin = Math.sin(phi);
+  const hx = (s[0] - e[0]) / 2;
+  const hy = (s[1] - e[1]) / 2;
+  const x1 = cos * hx + sin * hy;
+  const y1 = -sin * hx + cos * hy;
+  const lambda = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+  if (lambda > 1) {
+    rx *= Math.sqrt(lambda);
+    ry *= Math.sqrt(lambda);
+  }
+  const num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+  const den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+  const coef = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, num / den));
+  const cxp = (coef * rx * y1) / ry;
+  const cyp = (-coef * ry * x1) / rx;
+  const cx = cos * cxp - sin * cyp + (s[0] + e[0]) / 2;
+  const cy = sin * cxp + cos * cyp + (s[1] + e[1]) / 2;
+  const angle = (ux: number, uy: number, vx: number, vy: number) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const t1 = angle(1, 0, (x1 - cxp) / rx, (y1 - cyp) / ry);
+  let dt = angle((x1 - cxp) / rx, (y1 - cyp) / ry, (-x1 - cxp) / rx, (-y1 - cyp) / ry);
+  if (!sweep && dt > 0) dt -= 2 * Math.PI;
+  if (sweep && dt < 0) dt += 2 * Math.PI;
+  const n = Math.max(2, Math.ceil((Math.abs(dt) / (Math.PI / 2)) * (steps / 2)));
+  const out: Pt[] = [];
+  for (let k = 1; k < n; k++) {
+    const t = t1 + (dt * k) / n;
+    out.push([cx + rx * Math.cos(t) * cos - ry * Math.sin(t) * sin, cy + rx * Math.cos(t) * sin + ry * Math.sin(t) * cos]);
+  }
+  out.push(e);
+  return out;
 }
 
-/** Flatten SVG path data into closed polygons (one per subpath). */
-export function parsePath(d: string, curveSteps = 24): Pt[][] {
-  return parseSubpaths(d, curveSteps).map((sp) => sp.pts);
-}
-
-/** Flatten SVG path data into subpaths, keeping whether each one is closed. */
+/**
+ * Flatten SVG path data (M/L/H/V/C/Q/A/Z, absolute and relative; extra
+ * coordinate pairs after M are line-tos) into subpaths, each with its points
+ * and whether it was closed with Z.
+ */
 export function parseSubpaths(d: string, curveSteps = 24): Subpath[] {
   const tokens = d.match(/[MLHVCQAZmlhvcqaz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
-  const polys: Subpath[] = [];
+  const subs: Subpath[] = [];
   let cur: Pt[] = [];
   let x = 0;
   let y = 0;
@@ -34,8 +70,8 @@ export function parseSubpaths(d: string, curveSteps = 24): Subpath[] {
   let cmd = '';
   let i = 0;
   const num = () => Number(tokens[i++]);
-  const flush = (closed = false) => {
-    if (cur.length > 1) polys.push({ pts: cur, closed });
+  const flush = (closed: boolean) => {
+    if (cur.length > 0) subs.push({ pts: cur, closed });
     cur = [];
   };
   while (i < tokens.length) {
@@ -55,7 +91,7 @@ export function parseSubpaths(d: string, curveSteps = 24): Subpath[] {
     const oy = rel ? y : 0;
     switch (cmd.toUpperCase()) {
       case 'M': {
-        flush();
+        flush(false);
         x = ox + num();
         y = oy + num();
         sx = x;
@@ -109,28 +145,13 @@ export function parseSubpaths(d: string, curveSteps = 24): Subpath[] {
         break;
       }
       case 'A': {
-        const r = num();
-        num(); // ry: arcs are circular
-        num(); // x-axis rotation: irrelevant for a circle
+        const rx = num();
+        const ry = num();
+        const rot = num();
         const large = num() !== 0;
         const sweep = num() !== 0;
         const e: Pt = [ox + num(), oy + num()];
-        const hx = (x - e[0]) / 2;
-        const hy = (y - e[1]) / 2;
-        const d2 = hx * hx + hy * hy;
-        const rr = Math.max(r, Math.sqrt(d2));
-        const coef = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, (rr * rr - d2) / d2));
-        const cx = coef * hy + (x + e[0]) / 2;
-        const cy = -coef * hx + (y + e[1]) / 2;
-        const a0 = Math.atan2((hy - (-coef * hx)) / rr, (hx - coef * hy) / rr);
-        const a1 = Math.atan2((-hy - (-coef * hx)) / rr, (-hx - coef * hy) / rr);
-        let da = a1 - a0;
-        if (!sweep && da > 0) da -= 2 * Math.PI;
-        if (sweep && da < 0) da += 2 * Math.PI;
-        for (let k = 1; k <= curveSteps; k++) {
-          const a = a0 + (da * k) / curveSteps;
-          cur.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]);
-        }
+        cur.push(...arcPoints([x, y], rx, ry, rot, large, sweep, e, curveSteps));
         [x, y] = e;
         break;
       }
@@ -138,8 +159,66 @@ export function parseSubpaths(d: string, curveSteps = 24): Subpath[] {
         throw new Error(`unsupported path command ${cmd}`);
     }
   }
-  flush();
-  return polys;
+  flush(false);
+  return subs;
+}
+
+/** Flatten SVG path data into closed polygons (one per subpath), for filling. */
+export function parsePath(d: string, curveSteps = 24): Pt[][] {
+  return parseSubpaths(d, curveSteps)
+    .map((s) => s.pts)
+    .filter((p) => p.length > 1);
+}
+
+/**
+ * Coverage (0..1 per pixel) of the stroke of `subs`, `width` path units wide,
+ * with round joins and round caps (the union of discs along the path; for
+ * the closed logo outline this is `stroke-linejoin="round"`, and a
+ * zero-length open subpath becomes a dot as with `stroke-linecap="round"`).
+ * Path coordinates are mapped by `scale` and offset (`dx`, `dy`) in pixels.
+ * Pixels clearly inside or outside the stroke are decided from the distance
+ * at their centre; the rest are sampled on a `sub` x `sub` grid.
+ */
+export function strokeCoverage(subs: Subpath[], size: number, scale: number, dx: number, dy: number, width: number, sub = 16): Float32Array {
+  const segs: [number, number, number, number][] = [];
+  for (const { pts, closed } of subs) {
+    const p = pts.map(([px, py]): Pt => [px * scale + dx, py * scale + dy]);
+    if (p.length === 1) segs.push([p[0]![0], p[0]![1], p[0]![0], p[0]![1]]);
+    for (let k = 0; k + 1 < p.length; k++) segs.push([p[k]![0], p[k]![1], p[k + 1]![0], p[k + 1]![1]]);
+    if (closed && p.length > 2) segs.push([p[p.length - 1]![0], p[p.length - 1]![1], p[0]![0], p[0]![1]]);
+  }
+  const hw = (width * scale) / 2;
+  const dist = (x: number, y: number) => {
+    let best = Infinity;
+    for (const [x0, y0, x1, y1] of segs) {
+      const vx = x1 - x0;
+      const vy = y1 - y0;
+      const len2 = vx * vx + vy * vy;
+      const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / len2));
+      const ex = x - (x0 + t * vx);
+      const ey = y - (y0 + t * vy);
+      best = Math.min(best, ex * ex + ey * ey);
+    }
+    return Math.sqrt(best);
+  };
+  const out = new Float32Array(size * size);
+  const half = Math.SQRT1_2; // centre to corner of a pixel
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const d = dist(px + 0.5, py + 0.5);
+      if (d >= hw + half) continue;
+      if (d <= hw - half) {
+        out[py * size + px] = 1;
+        continue;
+      }
+      let hits = 0;
+      for (let j = 0; j < sub; j++) {
+        for (let k = 0; k < sub; k++) if (dist(px + (k + 0.5) / sub, py + (j + 0.5) / sub) <= hw) hits++;
+      }
+      out[py * size + px] = hits / (sub * sub);
+    }
+  }
+  return out;
 }
 
 /** Path data for a rounded rectangle (cubic corners). */
@@ -194,51 +273,6 @@ export function coverage(polys: Pt[][], size: number, scale: number, dx = 0, dy 
     }
   }
   for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i]!);
-  return out;
-}
-
-/**
- * Coverage (0..1 per pixel) of a stroke of `width` (path units) with round
- * joins and caps along `subpaths`, mapped like `coverage`. Each pixel is
- * sampled on a `sub` x `sub` grid: a sample counts when it lies within half
- * the stroke width of a segment.
- */
-export function strokeCoverage(subpaths: Subpath[], width: number, size: number, scale: number, dx = 0, dy = 0, sub = 8): Float32Array {
-  const out = new Float32Array(size * size);
-  const r = (width * scale) / 2;
-  const segs: [number, number, number, number][] = [];
-  for (const { pts, closed } of subpaths) {
-    const n = closed ? pts.length : pts.length - 1;
-    for (let i = 0; i < n; i++) {
-      const a = pts[i]!;
-      const b = pts[(i + 1) % pts.length]!;
-      segs.push([a[0] * scale + dx, a[1] * scale + dy, b[0] * scale + dx, b[1] * scale + dy]);
-    }
-  }
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      let hit = 0;
-      for (let sy = 0; sy < sub; sy++) {
-        for (let sx = 0; sx < sub; sx++) {
-          const x = px + (sx + 0.5) / sub;
-          const y = py + (sy + 0.5) / sub;
-          for (const [x0, y0, x1, y1] of segs) {
-            const vx = x1 - x0;
-            const vy = y1 - y0;
-            const len2 = vx * vx + vy * vy;
-            const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / len2));
-            const ex = x - (x0 + t * vx);
-            const ey = y - (y0 + t * vy);
-            if (ex * ex + ey * ey <= r * r) {
-              hit++;
-              break;
-            }
-          }
-        }
-      }
-      out[py * size + px] = hit / (sub * sub);
-    }
-  }
   return out;
 }
 

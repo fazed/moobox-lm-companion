@@ -37,6 +37,15 @@ export const ZIP_SOURCES_TEMPLATE = `${ZIP_PREFIX}-{{packageVersion}}-sources.zi
 // at runtime from the options page via optional_host_permissions.
 const LOOPBACK_HOSTS = ['http://127.0.0.1/*', 'http://localhost/*'];
 
+/**
+ * Firefox's default MV3 policy is "script-src 'self'; upgrade-insecure-requests;",
+ * which rewrites the extension's http:// requests to https:// (loopback is
+ * exempt). A MooBox LM on another computer only speaks plain http, so those
+ * requests failed ("CORS request did not succeed"). This is Chrome's default
+ * policy, without the upgrade.
+ */
+const EXTENSION_PAGES_CSP = "script-src 'self'; object-src 'self';";
+
 /** The manifest fields for one target browser (`chrome`, `firefox`, ...). */
 export function extensionManifest(browser: string) {
   return {
@@ -48,6 +57,7 @@ export function extensionManifest(browser: string) {
     permissions: ['storage', 'alarms', 'activeTab'],
     host_permissions: LOOPBACK_HOSTS,
     optional_host_permissions: ['http://*/*', 'https://*/*'],
+    content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
     action: { default_title: `${PRODUCT_NAME}: MooBox LM downloads`, default_icon: ICONS },
     ...(browser === 'firefox'
       ? {

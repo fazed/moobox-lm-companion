@@ -7,15 +7,17 @@ import { ICON_SIZES, PRODUCT_NAME, ZIP_ARTIFACT_TEMPLATE, ZIP_PREFIX, ZIP_SOURCE
 import {
   LOGO_BG,
   LOGO_FG,
-  LOGO_MARK_SCALE,
+  LOGO_MARK_RATIO,
   LOGO_TILE_RADIUS,
-  LOGO_TILE_SIZE,
   MARK_BOX_PATH,
+  MARK_EYE_WIDTH,
   MARK_EYES_PATH,
-  MARK_EYES_STROKE,
-  MARK_GRID,
-  MARK_STROKE,
+  MARK_STROKE_WIDTH,
+  MARK_VIEWBOX,
+  SMALL_ICON_GRID,
+  markPlacement,
   markSvg,
+  tilePlacement,
   tileSvg,
 } from '@/lib/logo';
 import { renderIcon } from '../scripts/icon-render';
@@ -108,60 +110,113 @@ describe('product name', () => {
   });
 });
 
-const BOX_PATH = 'M3 9 5.5 4 9 7h6l3.5-3L21 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
-const EYES_PATH = 'M9 13h.01M15 13h.01';
+/**
+ * The mark: the MooBox LM web UI brand mark, ui/src/components/BrandMark.vue
+ * (comfyui-moobox 38d6987): a box with two ear points and two eyes, a 24x24
+ * outline glyph in currentColor. The tile is that UI's ui/public/favicon.svg.
+ */
+const BRAND_BOX_PATH = 'M3 9 5.5 4 9 7h6l3.5-3L21 9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
+const BRAND_EYES_PATH = 'M9 13h.01M15 13h.01';
+const BRAND_PATHS = `<path d="${BRAND_BOX_PATH}"/><path d="${BRAND_EYES_PATH}" stroke-linecap="round" stroke-width="2.4"/>`;
+const FAVICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#111111"/>' +
+  '<g transform="translate(16 16) scale(1.3333) translate(-12 -12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round">' +
+  `${BRAND_PATHS}</g></svg>`;
 
-/** Glyph coverage (0..1) of an icon pixel, from the red channel: #111111 background, white mark. */
+/** Glyph coverage (0..1) of an icon pixel, from the red channel: tile 0x11, mark 0xff. */
 function glyphCoverage(rgba: Uint8Array, width: number) {
   return (x: number, y: number) => (rgba[(y * width + x) * 4]! - 0x11) / (0xff - 0x11);
 }
 
-describe('logo (shared with the MooBox LM web UI)', () => {
-  it('is the web UI favicon: white mark on a #111111 rounded square', () => {
+describe('logo', () => {
+  it('uses the MooBox LM favicon colours: white mark on #111111', () => {
     expect(LOGO_BG).toBe('#111111');
     expect(LOGO_FG).toBe('#ffffff');
     expect(LOGO_TILE_RADIUS).toBe(6);
-    expect(LOGO_TILE_SIZE).toBe(32);
-    expect(MARK_GRID).toBe(24);
-    expect(MARK_STROKE).toBe(1.75);
-    expect(MARK_EYES_STROKE).toBe(2.4);
-    expect(LOGO_MARK_SCALE).toBeCloseTo(4 / 3, 9);
   });
 
-  it('the mark is the outline box with ears and two eye dots', () => {
-    expect(MARK_BOX_PATH).toBe(BOX_PATH);
-    expect(MARK_EYES_PATH).toBe(EYES_PATH);
+  it('the mark is the MooBox LM web UI BrandMark (box with ears and eyes, 1.75 outline, 2.4 eyes)', () => {
+    expect(MARK_BOX_PATH).toBe(BRAND_BOX_PATH);
+    expect(MARK_EYES_PATH).toBe(BRAND_EYES_PATH);
+    expect(MARK_VIEWBOX).toBe(24);
+    expect(MARK_STROKE_WIDTH).toBe(1.75);
+    expect(MARK_EYE_WIDTH).toBe(2.4);
+  });
+
+  it('the box is one closed outline spanning x 3..21 and y 4..20; the eyes are two open dots', () => {
     const box = parseSubpaths(MARK_BOX_PATH);
     expect(box).toHaveLength(1);
     expect(box[0]!.closed).toBe(true);
-    const pts = box[0]!.pts;
-    expect(Math.min(...pts.map(([x]) => x))).toBeCloseTo(3, 6);
-    expect(Math.max(...pts.map(([x]) => x))).toBeCloseTo(21, 6);
-    expect(Math.min(...pts.map(([, y]) => y))).toBeCloseTo(4, 6);
-    expect(Math.max(...pts.map(([, y]) => y))).toBeCloseTo(20, 6);
-    // the rounded bottom corners (arcs) stay inside the 3..21 box
+    const xs = box[0]!.pts.map(([x]) => x);
+    const ys = box[0]!.pts.map(([, y]) => y);
+    expect(Math.min(...xs)).toBeCloseTo(3, 6);
+    expect(Math.max(...xs)).toBeCloseTo(21, 6);
+    expect(Math.min(...ys)).toBeCloseTo(4, 6);
+    expect(Math.max(...ys)).toBeCloseTo(20, 6);
     const eyes = parseSubpaths(MARK_EYES_PATH);
-    expect(eyes.map((e) => e.closed)).toEqual([false, false]);
-    expect(eyes.map((e) => e.pts[0])).toEqual([[9, 13], [15, 13]]);
+    expect(eyes.map((s) => s.closed)).toEqual([false, false]);
+    expect(eyes.map((s) => s.pts[0])).toEqual([
+      [9, 13],
+      [15, 13],
+    ]);
   });
 
-  it('assets/logo-mark.svg is the currentColor outline mark without a size', async () => {
+  it('the mark is left-right symmetric', () => {
+    const size = 64;
+    const box = strokeCoverage(parseSubpaths(MARK_BOX_PATH), size, size / 24, 0, 0, MARK_STROKE_WIDTH, 4);
+    const eyes = strokeCoverage(parseSubpaths(MARK_EYES_PATH), size, size / 24, 0, 0, MARK_EYE_WIDTH, 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size / 2; x++) {
+        const m = (i: number) => Math.max(box[i]!, eyes[i]!);
+        expect(Math.abs(m(y * size + x) - m(y * size + size - 1 - x)), `${x},${y}`).toBeLessThan(0.07);
+      }
+    }
+  });
+
+  it('the tile fills with the 24-unit box (scale 4/3 at 32, as the favicon)', () => {
+    expect(LOGO_MARK_RATIO).toBe(1);
+    expect(tilePlacement(32)).toEqual({ scale: 32 / 24, dx: 0, dy: 0, stroke: 1.75, eyes: 2.4 });
+    for (const size of [96, 128]) expect(markPlacement(size), `${size}`).toEqual(tilePlacement(size));
+  });
+
+  it('the 16, 32 and 48 px icons snap the box to the pixel grid with a thicker stroke and bolder eyes', () => {
+    expect(Object.keys(SMALL_ICON_GRID).map(Number)).toEqual([16, 32, 48]);
+    for (const size of [16, 32, 48]) {
+      const grid = SMALL_ICON_GRID[size]!;
+      const p = markPlacement(size);
+      // box sides (x 3 and 21) and bottom (y 20) on pixel centres, symmetric in the tile
+      expect(3 * p.scale + p.dx, `left side at ${size}`).toBeCloseTo(grid.side, 9);
+      expect(21 * p.scale + p.dx, `right side at ${size}`).toBeCloseTo(size - grid.side, 9);
+      expect(20 * p.scale + p.dy, `bottom at ${size}`).toBeCloseTo(grid.bottom, 9);
+      expect((grid.side * 2) % 2, `side on a pixel centre at ${size}`).toBe(1);
+      expect((grid.bottom * 2) % 2, `bottom on a pixel centre at ${size}`).toBe(1);
+      // same shape, heavier than the UI mark at that scale, and close to the favicon's size (at least 90%)
+      expect(p.stroke, `stroke at ${size}`).toBeGreaterThan(MARK_STROKE_WIDTH);
+      expect(p.eyes, `eyes at ${size}`).toBeGreaterThan(MARK_EYE_WIDTH);
+      expect(p.scale, `scale at ${size}`).toBeGreaterThan(tilePlacement(size).scale * 0.9);
+      expect(p.scale, `scale at ${size}`).toBeLessThanOrEqual(tilePlacement(size).scale);
+      expect(p.stroke * p.scale, `stroke px at ${size}`).toBeCloseTo(grid.stroke, 9);
+      expect(p.eyes * p.scale, `eye px at ${size}`).toBeCloseTo(grid.eyes, 9);
+    }
+    // at 16 px the outline is at least 1.25 px and the eyes 2.2 px wide
+    expect(SMALL_ICON_GRID[16]).toEqual({ side: 2.5, bottom: 13.5, stroke: 1.25, eyes: 2.2 });
+  });
+
+  it('assets/logo-mark.svg is the monochrome currentColor outline mark without a size', async () => {
     const svg = await readSource('assets/logo-mark.svg');
     expect(svg.trim()).toBe(markSvg().trim());
     expect(svg.trim()).toBe(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="${BOX_PATH}"/><path d="${EYES_PATH}" stroke-linecap="round" stroke-width="2.4"/></svg>`,
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">' +
+        `${BRAND_PATHS}</svg>`,
     );
     expect(svg).not.toMatch(/\s(width|height)=/);
+    expect(svg).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 
   it('assets/logo-tile.svg equals the MooBox LM web UI favicon', async () => {
     const svg = await readSource('assets/logo-tile.svg');
     expect(svg.trim()).toBe(tileSvg().trim());
-    expect(svg.trim()).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#111111"/>' +
-        '<g transform="translate(16 16) scale(1.3333) translate(-12 -12)" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round">' +
-        `<path d="${BOX_PATH}"/><path d="${EYES_PATH}" stroke-linecap="round" stroke-width="2.4"/></g></svg>`,
-    );
+    expect(svg.trim()).toBe(FAVICON_SVG);
   });
 
   it('the popup header and the settings heading show the logo tile', async () => {
@@ -173,22 +228,28 @@ describe('logo (shared with the MooBox LM web UI)', () => {
     expect(options).toMatch(/logoTile\(\)/);
   });
 
-  it('the inline logo is decorative (aria-hidden) and uses the 24 grid with round joins and caps', async () => {
+  it('the inline logo is decorative (aria-hidden) and a currentColor outline with no colours of its own', async () => {
     const src = await readSource('src/lib/logo.ts');
-    expect(src).toMatch(/'aria-hidden', 'true'/);
-    expect(src).toMatch(/setAttribute\('viewBox', `0 0 \$\{MARK_GRID\} \$\{MARK_GRID\}`\)/);
-    expect(src).toMatch(/'stroke-linejoin', 'round'/);
-    expect(src).toMatch(/'stroke-linecap', 'round'/);
+    const inline = src.slice(src.indexOf('export function logoTile'));
+    expect(inline).toMatch(/'aria-hidden', 'true'/);
+    expect(inline).toMatch(/setAttribute\('viewBox', `0 0 \$\{MARK_VIEWBOX\} \$\{MARK_VIEWBOX\}`\)/);
+    expect(inline).toMatch(/setAttribute\('fill', 'none'\)/);
+    expect(inline).toMatch(/setAttribute\('stroke', 'currentColor'\)/);
+    expect(inline).toMatch(/setAttribute\('stroke-linejoin', 'round'\)/);
+    expect(inline).toMatch(/setAttribute\('stroke-linecap', 'round'\)/);
+    expect(inline).not.toMatch(/#[0-9a-f]{3,6}\b|LOGO_BG|LOGO_FG/i);
   });
 
-  it('the UI tile is 32 px with a 6 px radius and the mark filling it (scale 4/3 of the 24 grid)', async () => {
+  it('the UI tiles are 32 px #111111 squares with a 32 px glyph box that takes the tile colour', async () => {
     const popup = await readSource('src/entrypoints/popup/style.css');
     const tile = popup.match(/\.logo-tile \{[^}]*\}/)?.[0] ?? '';
     expect(tile).toMatch(/width: 32px;/);
     expect(tile).toMatch(/height: 32px;/);
     expect(tile).toMatch(/border-radius: 6px;/);
     expect(tile).toMatch(/background: #111111;/);
+    expect(tile).toMatch(/color: #ffffff;/);
     expect(popup).toMatch(/\.logo-tile svg \{ width: 32px; height: 32px;/);
+    expect(32 * LOGO_MARK_RATIO).toBe(32);
     const options = await readSource('src/entrypoints/options/style.css');
     // the settings page uses the shared tile rule from the popup stylesheet, no override
     expect(options).not.toMatch(/\.logo-tile/);
@@ -225,7 +286,7 @@ describe('extension icons', () => {
     }
   });
 
-  it('16 px: a left-right symmetric outline mark on a #111111 tile with transparent corners', async () => {
+  it('16 px: a symmetric white outline glyph with a margin', async () => {
     const { readFileSync } = await fs();
     const { width, rgba } = await pngPixels(readFileSync(new URL('public/icon/16.png', ROOT)));
     const cov = glyphCoverage(rgba, width);
@@ -233,34 +294,41 @@ describe('extension icons', () => {
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
         const c = cov(x, y);
+        if (x < 1 || x > 14 || y < 3 || y > 14) expect(c, `margin pixel ${x},${y}`).toBeCloseTo(0, 2);
         if (c >= 0.5) solid++;
         expect(Math.abs(c - cov(15 - x, y)), `mirror of ${x},${y}`).toBeLessThan(0.02);
       }
     }
-    // an outline, not a filled head: well under the 144 px of the box
-    expect(solid).toBeGreaterThan(25);
-    expect(solid).toBeLessThan(75);
-    expect(rgba[3], "corner pixel is nearly transparent").toBeLessThan(30);
-    expect(rgba[(8 * width + 0) * 4 + 3], 'edge middle is opaque').toBe(255);
-    // hollow box interior, solid left wall (x = 3 maps to 2 px)
-    expect(cov(8, 11)).toBeLessThan(0.05);
-    expect(cov(2, 12)).toBeGreaterThan(0.5);
+    // an outline with two eyes: far less than the filled 12x11 box
+    expect(solid).toBeGreaterThan(35);
+    expect(solid).toBeLessThan(70);
   });
 
-  it('16 px: the eyes are two dots (round caps) at y = 13 of the 24 grid', async () => {
+  it('16 px: the box sides and bottom are crisp one-pixel lines, the inside is empty, the eyes are solid', async () => {
     const { readFileSync } = await fs();
     const { width, rgba } = await pngPixels(readFileSync(new URL('public/icon/16.png', ROOT)));
     const cov = glyphCoverage(rgba, width);
-    // x = 9 and 15 map to 6 and 10 px, y = 13 to 8.67 px
-    expect(cov(5, 8) + cov(6, 8)).toBeGreaterThan(0.8);
-    expect(cov(9, 8) + cov(10, 8)).toBeGreaterThan(0.8);
-    expect(cov(8, 8)).toBeLessThan(0.05);
+    for (let y = 7; y <= 12; y++) {
+      expect(cov(2, y), `left side 2,${y}`).toBeGreaterThan(0.95);
+      expect(cov(13, y), `right side 13,${y}`).toBeGreaterThan(0.95);
+      expect(cov(4, y), `inside 4,${y}`).toBeLessThan(0.15);
+      expect(cov(0, y), `outside 0,${y}`).toBeLessThan(0.05);
+    }
+    for (let x = 3; x <= 12; x++) expect(cov(x, 13), `bottom ${x},13`).toBeGreaterThan(0.95);
+    // eyes at about (6.2, 9.2) and (9.8, 9.2), with a gap between them
+    expect(cov(6, 9)).toBeGreaterThan(0.95);
+    expect(cov(9, 9)).toBeGreaterThan(0.95);
+    expect(cov(7, 10)).toBeLessThan(0.05);
+    expect(cov(8, 10)).toBeLessThan(0.05);
+    // ear points rise above the top bar (row 5)
+    expect(cov(3, 3) + cov(4, 3)).toBeGreaterThan(0.9);
+    expect(cov(7, 3)).toBeLessThan(0.05);
   });
 
-  it('bun run icons regenerates them with the same placement as the SVG tile', async () => {
+  it('bun run icons regenerates them from the same placement as the code', async () => {
     const pkg = JSON.parse(await readSource('package.json')) as { scripts: Record<string, string> };
     expect(pkg.scripts.icons).toBe('bun scripts/make-icons.ts');
-    expect(await readSource('scripts/icon-render.ts')).toMatch(/LOGO_MARK_SCALE/);
+    expect(await readSource('scripts/icon-render.ts')).toMatch(/markPlacement\(size\)/);
     expect(await readSource('scripts/make-icons.ts')).toMatch(/renderIcon\(size\)/);
   });
 });
@@ -283,35 +351,30 @@ describe('rasterizer', () => {
     expect(half[1]).toBeCloseTo(0.5);
   });
 
-  it('strokes a segment with round caps and the given width', () => {
-    const sub = parseSubpaths('M1 2H5');
-    expect(sub).toEqual([{ pts: [[1, 2], [5, 2]], closed: false }]);
-    const cov = strokeCoverage(sub, 2, 6, 1);
-    // pixels 1..4 of rows 1 and 2 are inside the 2-unit-wide stroke, the cap rounds the ends
-    expect(cov[1 * 6 + 2]).toBeCloseTo(1);
-    expect(cov[2 * 6 + 3]).toBeCloseTo(1);
-    expect(cov[0 * 6 + 3]).toBe(0);
-    expect(cov[3 * 6 + 3]).toBe(0);
-    expect(cov[1 * 6 + 0]).toBeGreaterThan(0);
-    expect(cov[1 * 6 + 0]).toBeLessThan(0.9);
-  });
-
-  it('flattens circular arcs (the rounded corner of the mark)', () => {
-    const [arc] = parsePath('M20 19a1 1 0 0 1-1 1');
-    const mid = arc![Math.floor(arc!.length / 2)]!;
-    // quarter circle around (19, 19) from (20, 19) to (19, 20), bulging to the lower right
-    expect(arc![0]).toEqual([20, 19]);
-    expect(arc![arc!.length - 1]![0]).toBeCloseTo(19, 6);
-    expect(arc![arc!.length - 1]![1]).toBeCloseTo(20, 6);
-    expect(Math.hypot(mid[0] - 19, mid[1] - 19)).toBeCloseTo(1, 6);
-    expect(mid[0]).toBeGreaterThan(19.5);
-    expect(mid[1]).toBeGreaterThan(19.5);
-  });
-
   it('cuts holes with the even-odd rule', () => {
     const ring = coverage(parsePath('M0 0H3V3H0ZM1 1H2V2H1Z'), 3, 1);
     expect(ring[4]).toBeCloseTo(0);
     expect(ring[0]).toBeCloseTo(1);
+  });
+
+  it('parses relative line-tos after M and elliptical arcs', () => {
+    const [sub] = parseSubpaths('M0 0 2 0a1 1 0 0 1 1 1v1');
+    expect(sub!.closed).toBe(false);
+    expect(sub!.pts[1]).toEqual([2, 0]);
+    expect(sub!.pts.at(-1)).toEqual([3, 2]);
+    // the arc is the quarter circle around (2, 1)
+    for (const [x, y] of sub!.pts.slice(1, -1)) expect(Math.hypot(x - 2, y - 1)).toBeCloseTo(1, 9);
+  });
+
+  it('strokes a line and a zero-length round-capped dot', () => {
+    // a 2-unit wide horizontal line along y = 2 covers rows 1 and 2 fully, nothing else
+    const line = strokeCoverage(parseSubpaths('M0 2H4'), 4, 1, 0, 0, 2);
+    expect([...line.subarray(4, 12)].every((c) => c > 0.99)).toBe(true);
+    expect([...line.subarray(0, 4), ...line.subarray(12)].every((c) => c < 0.01)).toBe(true);
+    // a dot of diameter 2 centred on (2, 2): about pi of the 4 middle pixels
+    const dot = strokeCoverage(parseSubpaths('M2 2h0'), 4, 1, 0, 0, 2);
+    const total = dot.reduce((a, b) => a + b, 0);
+    expect(total).toBeCloseTo(Math.PI, 1);
   });
 });
 

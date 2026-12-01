@@ -106,6 +106,16 @@ describe('Both manifests', () => {
   });
 });
 
+describe('Extension page CSP', () => {
+  it('does not upgrade http:// requests (Firefox MV3 default does; LAN backends are http only)', () => {
+    for (const m of [firefox, chrome]) {
+      const csp = (m.content_security_policy as { extension_pages?: string }).extension_pages;
+      expect(csp).toBe("script-src 'self'; object-src 'self';");
+      expect(csp).not.toContain('upgrade-insecure-requests');
+    }
+  });
+});
+
 describe('wxt.config.ts (static)', () => {
   it('builds the manifest with extensionManifest from config/manifest', async () => {
     const config = await readSource('wxt.config.ts');

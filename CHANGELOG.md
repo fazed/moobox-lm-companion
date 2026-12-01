@@ -16,9 +16,10 @@ only are a patch bump). See *Versions and releases* in the README.
   and all visible "LoRA Manager" wording now says MooBox LM. The Firefox
   add-on id, the zip file names, the storage keys and the backend API paths
   are unchanged.
-- New logo: the MooBox LM web UI's outline box-with-ears mark on a `#111111`
-  tile (the web UI's favicon), in the popup, on the settings page and as
-  toolbar and store icons.
+- Logo tile: the MooBox LM web UI's favicon, the same outline box-with-ears
+  mark in white filling a `#111111` tile, replaces the indigo tile of 0.4.2
+  in the popup, on the settings page and as toolbar and store icons. The 16,
+  32 and 48 px icons keep the pixel-snapped, thicker outline.
 - The extension supports the MooBox LM backend only (not upstream
   ComfyUI-Lora-Manager). Links always open the MooBox LM web UI at `/lm-ui/`.
 - The popup and the settings page use the MooBox LM web UI's look: its
@@ -33,6 +34,39 @@ only are a patch bump). See *Versions and releases* in the README.
   `/lm-ui/` probe behind it. A stored `lmInterface` value is ignored and
   dropped the next time the settings are saved. The classic `/loras` pages
   were removed from the backend, so there is no fallback to them.
+
+## [0.4.2] - 2026-11-28
+
+### Changed
+
+- New logo: the extension now uses the LoRA Manager modern UI brand mark (a
+  box with two ear points and two eyes, a 24x24 outline glyph), replacing the
+  filled box cow. The mark is monochrome `currentColor` with no colours of
+  its own; the popup header and the settings page show it in white on the
+  indigo tile, and the toolbar and store icons keep the indigo tile with a
+  white glyph. The 16, 32 and 48 px icons draw the same shape larger, with a
+  thicker outline and bolder eyes snapped to the pixel grid, so it stays
+  legible on the toolbar.
+
+### Internal
+
+- The icon rasterizer (`scripts/raster.ts`) parses SVG arcs and strokes paths
+  analytically (round joins and caps); `bun run icons` regenerates
+  `assets/logo-mark.svg`, `assets/logo-tile.svg` and `public/icon/*.png` from
+  the new mark. Tests pin the mark to `BrandMark.vue`, the small-icon pixel
+  grid and the 16 px rendering.
+
+## [0.4.1] - 2026-11-28
+
+### Fixed
+
+- A LoRA Manager on another computer (for example `http://192.168.1.20:8188`)
+  can now be reached from Firefox. Firefox's default extension policy
+  (`upgrade-insecure-requests`) rewrote the extension's `http://` requests to
+  `https://`, which a plain-http backend cannot answer, so the popup showed
+  "Can't reach LoRA Manager" (console: "CORS request did not succeed"). The
+  manifest now sets Chrome's default policy without the upgrade. Loopback
+  addresses were never affected.
 
 ## [0.4.0] - 2026-11-28
 
@@ -206,7 +240,9 @@ ComfyUI LoRA Manager backend (fork with a server-side download queue).
 - English user interface throughout.
 - Unit tests (vitest) and Bun-based builds for Chrome and Firefox.
 
-[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.2.0...v0.3.0
