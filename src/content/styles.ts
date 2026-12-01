@@ -11,10 +11,11 @@ export const PAGE_CSS = `
 }
 .lm-ext-badge[data-state="none"] .lm-ext-label { display: none; }
 .lm-ext-badge[data-state="none"] { background: transparent; box-shadow: none; padding: 0; }
-.lm-ext-badge[data-state="in-library"] { background: #2f9e44; }
+/* MooBox LM web UI success / warning / info (light theme values: white text >= 6:1). */
+.lm-ext-badge[data-state="in-library"] { background: #116b33; }
 .lm-ext-badge[data-state="downloaded-before"] { background: #5c7cfa; }
-.lm-ext-badge[data-state="queued"], .lm-ext-badge[data-state="paused"] { background: #e8590c; }
-.lm-ext-badge[data-state="downloading"] { background: #1971c2; }
+.lm-ext-badge[data-state="queued"], .lm-ext-badge[data-state="paused"] { background: #9a4507; }
+.lm-ext-badge[data-state="downloading"] { background: #1d5fa8; }
 .lm-ext-add {
   display: none; border: 0; cursor: pointer; font: 600 11px/1 system-ui, sans-serif;
   padding: 3px 6px; border-radius: 10px; background: #1971c2; color: #fff;

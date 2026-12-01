@@ -1,52 +1,112 @@
+/*
+ * Design tokens copied from the MooBox LM web UI (ui/src/themes/base.css,
+ * default-light.css and default-dark.css with the default mono highlight):
+ * black / grey / white with one monochrome accent, hue only for success,
+ * warning, info and danger. Kept in step with the web UI by hand.
+ * Geist is not bundled here; the system stack is the fallback.
+ */
 :root {
-  --bg: #ffffff;
-  --fg: #1f2328;
-  --muted: #6e7781;
-  --border: #d8dee4;
-  --card: #f6f8fa;
-  --accent: #1971c2;
-  --ok: #2f9e44;
-  --warn: #e8590c;
-  --err: #c92a2a;
   color-scheme: light dark;
+  --lm-font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --lm-font-size-xs: 13px;
+  --lm-font-size-sm: 14px;
+  --lm-font-size-md: 15px;
+  --lm-font-size-xl: 20px;
+  --lm-font-weight-medium: 500;
+  --lm-font-weight-bold: 650;
+  --lm-radius-sm: 4px;
+  --lm-radius-md: 6px;
+  --lm-radius-lg: 8px;
+  --lm-radius-pill: 999px;
+  --lm-focus-ring-width: 2px;
+  --lm-control-height: 36px;
+  --lm-motion-fast: 120ms;
+  --lm-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --lm-color-bg: #f5f5f5;
+  --lm-color-surface: #ffffff;
+  --lm-color-sunken: #ececec;
+  --lm-color-border: #e3e3e3;
+  --lm-color-border-strong: #cdcdcd;
+  --lm-color-text: #111111;
+  --lm-color-muted: #555555;
+  --lm-color-accent: #111111;
+  --lm-color-accent-hover: #353535;
+  --lm-color-on-accent: #ffffff;
+  --lm-color-danger: #c62828;
+  --lm-color-danger-soft: rgba(198, 40, 40, 0.1);
+  --lm-color-success: #116b33;
+  --lm-color-success-soft: rgba(21, 128, 61, 0.12);
+  --lm-color-warning: #9a4507;
+  --lm-color-warning-soft: rgba(180, 83, 9, 0.12);
+  --lm-color-info-soft: rgba(29, 95, 168, 0.12);
+  --lm-color-focus: #111111;
+  --lm-color-field: #ffffff;
+  --lm-color-field-hover: #f8f8f8;
+  --lm-color-field-border: #7d7d7d;
+  --lm-color-field-border-hover: #5f5f5f;
+  --lm-color-field-disabled: #efefef;
+  --lm-color-placeholder: #646464;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1a1b1e;
-    --fg: #e6e6e6;
-    --muted: #9aa0a6;
-    --border: #373a40;
-    --card: #25262b;
-    --accent: #4dabf7;
+    --lm-color-bg: #0b0b0b;
+    --lm-color-surface: #141414;
+    --lm-color-sunken: #222222;
+    --lm-color-border: #262626;
+    --lm-color-border-strong: #363636;
+    --lm-color-text: #ededed;
+    --lm-color-muted: #a8a8a8;
+    --lm-color-accent: #ffffff;
+    --lm-color-accent-hover: #dcdcdc;
+    --lm-color-on-accent: #0b0b0b;
+    --lm-color-danger: #f87171;
+    --lm-color-danger-soft: rgba(248, 113, 113, 0.14);
+    --lm-color-success: #4ade80;
+    --lm-color-success-soft: rgba(74, 222, 128, 0.14);
+    --lm-color-warning: #fbbf24;
+    --lm-color-warning-soft: rgba(251, 191, 36, 0.14);
+    --lm-color-info-soft: rgba(122, 184, 245, 0.14);
+    --lm-color-focus: #ededed;
+    --lm-color-field: #1c1c1c;
+    --lm-color-field-hover: #232323;
+    --lm-color-field-border: #707070;
+    --lm-color-field-border-hover: #8a8a8a;
+    --lm-color-field-disabled: #181818;
+    --lm-color-placeholder: #9a9a9a;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --lm-motion-fast: 0ms; }
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
   width: 440px;
   max-height: 580px;
-  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  background: var(--bg);
-  color: var(--fg);
+  font: var(--lm-font-size-xs)/1.5 var(--lm-font-sans);
+  -webkit-font-smoothing: antialiased;
+  background: var(--lm-color-bg);
+  color: var(--lm-color-text);
 }
 header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--lm-color-border);
   position: sticky;
   top: 0;
-  background: var(--bg);
+  background: var(--lm-color-surface);
   z-index: 1;
 }
-header h1 { font-size: 14px; margin: 0; flex: 1; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
-.dot.ok { background: var(--ok); }
-.dot.warn { background: var(--warn); }
-.dot.err { background: var(--err); }
-.addr { color: var(--muted); font-size: 11px; }
-.addr .dot { width: 8px; height: 8px; margin-right: 5px; }
+header h1 { font-size: var(--lm-font-size-sm); font-weight: var(--lm-font-weight-bold); line-height: 1.25; margin: 0; flex: 1; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lm-color-muted); display: inline-block; }
+.dot.ok { background: var(--lm-color-success); }
+.dot.warn { background: var(--lm-color-warning); }
+.dot.err { background: var(--lm-color-danger); }
+.addr { color: var(--lm-color-muted); font-size: 11px; font-weight: normal; }
+.addr .dot { margin-right: 5px; }
 /*
  * Logo tile: the MooBox LM mark (src/lib/logo.ts), the same tile as the
  * MooBox LM web UI's favicon: white outline mark on a #111111 rounded square
@@ -65,36 +125,40 @@ header h1 { font-size: 14px; margin: 0; flex: 1; }
   color: #ffffff;
 }
 .logo-tile svg { width: 32px; height: 32px; display: block; }
-main { padding: 8px 12px 12px; }
-.toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.toolbar .stats { color: var(--muted); font-size: 11px; margin-left: auto; }
-.banner { padding: 6px 8px; border-radius: 6px; margin-bottom: 8px; font-size: 12px; }
-.banner.err { background: color-mix(in srgb, var(--err) 15%, transparent); }
-.banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); }
-.banner.info { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.notices { padding: 8px 12px 0; }
+main { padding: 10px 12px 12px; }
+.toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.toolbar .stats { color: var(--lm-color-muted); font-size: 11px; margin-left: auto; }
+.banner { padding: 8px 10px; border-radius: var(--lm-radius-md); margin-bottom: 8px; font-size: 12px; background: var(--lm-color-sunken); }
+.banner.err { background: var(--lm-color-danger-soft); }
+.banner.warn { background: var(--lm-color-warning-soft); }
+.banner.info { background: var(--lm-color-info-soft); }
+.notices { padding: 10px 12px 0; }
 .notices:empty { display: none; }
 .notices:not(:empty) + main { padding-top: 0; }
 .banner.offline { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.banner.offline strong { font-size: 13px; color: var(--err); }
-.banner.offline.warn strong { color: var(--warn); }
+.banner.offline strong { font-size: var(--lm-font-size-xs); color: var(--lm-color-danger); }
+.banner.offline.warn strong { color: var(--lm-color-warning); }
 .banner.offline .reason { word-break: break-word; }
 .banner.offline .addr { font-size: 11px; }
 .banner .row { display: flex; gap: 6px; margin-top: 4px; }
-.banner .hint { color: var(--muted); font-size: 11px; }
+.banner .hint { color: var(--lm-color-muted); font-size: 11px; }
 .loading { padding: 12px 0; }
-section.quick { margin: 0; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+section.quick { margin: 0; padding: 10px 12px 12px; border-top: 1px solid var(--lm-color-border); background: var(--lm-color-surface); }
 .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .quick-grid label.check { display: flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
-section { margin-top: 10px; }
+input[type='checkbox'] { accent-color: var(--lm-color-accent); }
+section { margin-top: 12px; }
 section > h2 {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  min-height: 24px;
+  font-size: 11px;
+  font-weight: var(--lm-font-weight-medium);
+  line-height: 1.25;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  letter-spacing: 0.06em;
+  color: var(--lm-color-muted);
   margin: 0 0 6px;
 }
 section > h2 .spacer { flex: 1; }
@@ -111,70 +175,83 @@ section > h2 .version { text-transform: none; letter-spacing: normal; font-size:
   white-space: nowrap;
   border: 0;
 }
-.empty { color: var(--muted); font-size: 12px; padding: 4px 0; }
+.empty { color: var(--lm-color-muted); font-size: 12px; padding: 4px 0; }
 .item {
   display: grid;
   grid-template-columns: 36px 1fr auto;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
+  padding: 6px 8px 6px 6px;
+  border: 1px solid var(--lm-color-border);
+  border-radius: var(--lm-radius-lg);
+  background: var(--lm-color-surface);
   margin-bottom: 4px;
 }
-.item img, .item video, .item .ph { display: block; width: 36px; height: 36px; object-fit: cover; border-radius: 4px; background: var(--border); }
+.item img, .item video, .item .ph { display: block; width: 36px; height: 36px; object-fit: cover; border-radius: var(--lm-radius-md); background: var(--lm-color-sunken); }
 /* Missing or broken preview: a neutral picture icon instead of an empty box. */
 .item .ph { position: relative; }
 .item .ph::after {
   content: '';
   position: absolute;
   inset: 9px;
-  background: var(--muted);
+  background: var(--lm-color-muted);
   opacity: 0.7;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.6l4.3-4.3a1 1 0 0 1 1.4 0l3.3 3.3 2.3-2.3a1 1 0 0 1 1.4 0L20 15.6V6H4zm11.5 1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.6l4.3-4.3a1 1 0 0 1 1.4 0l3.3 3.3 2.3-2.3a1 1 0 0 1 1.4 0L20 15.6V6H4zm11.5 1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.item .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item .meta { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item .meta.err { color: var(--err); white-space: normal; }
+.item .title { font-weight: var(--lm-font-weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .title a { color: inherit; text-decoration: none; }
+.item .title a:hover { text-decoration: underline; }
+.item .meta { color: var(--lm-color-muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .meta.err { color: var(--lm-color-danger); white-space: normal; }
 .item .info { min-width: 0; }
-.bar { height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; overflow: hidden; }
-.bar > div { height: 100%; background: var(--accent); }
+.bar { height: 4px; background: var(--lm-color-sunken); border-radius: var(--lm-radius-pill); margin-top: 4px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--lm-color-accent); }
 .actions { display: flex; gap: 2px; }
+/* Buttons follow the web UI's lm-btn at a compact popup height. */
 button {
   font: inherit;
   font-size: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--fg);
-  border-radius: 5px;
-  padding: 3px 8px;
+  line-height: 1.25;
+  min-height: 26px;
+  border: 1px solid var(--lm-color-border);
+  background: var(--lm-color-surface);
+  color: var(--lm-color-text);
+  border-radius: var(--lm-radius-md);
+  padding: 3px 10px;
   cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--lm-motion-fast) var(--lm-ease), border-color var(--lm-motion-fast) var(--lm-ease);
 }
-button:hover { border-color: var(--accent); }
+button:hover:not(:disabled) { border-color: var(--lm-color-border-strong); background: var(--lm-color-sunken); }
 button.icon { padding: 2px 6px; min-width: 26px; }
-button.small { padding: 2px 6px; font-size: 11px; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button:disabled { opacity: 0.5; cursor: default; }
-.pill { font-size: 10px; padding: 1px 6px; border-radius: 9px; background: var(--border); color: var(--fg); }
-.pill.completed { background: color-mix(in srgb, var(--ok) 25%, transparent); }
-.pill.failed { background: color-mix(in srgb, var(--err) 25%, transparent); }
-.pill.canceled { background: color-mix(in srgb, var(--warn) 25%, transparent); }
-a { color: var(--accent); }
-/* Links into MooBox LM look like the small buttons next to them. */
+button.small { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+button.primary { background: var(--lm-color-accent); border-color: var(--lm-color-accent); color: var(--lm-color-on-accent); font-weight: var(--lm-font-weight-medium); }
+button.primary:hover:not(:disabled) { background: var(--lm-color-accent-hover); border-color: var(--lm-color-accent-hover); }
+/* Disabled: muted colours instead of opacity, so the label keeps text contrast. */
+button:disabled { cursor: not-allowed; background: var(--lm-color-field-disabled); border-color: var(--lm-color-border); color: var(--lm-color-muted); }
+.pill { font-size: 10px; font-weight: var(--lm-font-weight-medium); padding: 1px 6px; border-radius: var(--lm-radius-pill); background: var(--lm-color-sunken); color: var(--lm-color-text); }
+.pill.completed { background: var(--lm-color-success-soft); color: var(--lm-color-success); }
+.pill.failed { background: var(--lm-color-danger-soft); color: var(--lm-color-danger); }
+.pill.canceled { background: var(--lm-color-warning-soft); color: var(--lm-color-warning); }
+a { color: var(--lm-color-accent); }
+/* Links into MooBox LM look like the buttons next to them. */
 a.lm-link {
-  font-size: 11px;
-  line-height: 1.4;
-  padding: 2px 6px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  font-size: 12px;
+  line-height: 1.25;
+  padding: 3px 10px;
+  border: 1px solid var(--lm-color-border);
+  border-radius: var(--lm-radius-md);
+  background: var(--lm-color-surface);
+  color: var(--lm-color-text);
   text-decoration: none;
   white-space: nowrap;
+  transition: background var(--lm-motion-fast) var(--lm-ease), border-color var(--lm-motion-fast) var(--lm-ease);
 }
-a.lm-link:hover { border-color: var(--accent); }
-a.lm-link:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+a.lm-link:hover { border-color: var(--lm-color-border-strong); background: var(--lm-color-sunken); }
+:focus-visible { outline: var(--lm-focus-ring-width) solid var(--lm-color-focus); outline-offset: 2px; }
 header h1 { min-width: 0; }
 header h1 .addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

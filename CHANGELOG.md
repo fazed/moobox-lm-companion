@@ -21,6 +21,11 @@ only are a patch bump). See *Versions and releases* in the README.
   toolbar and store icons.
 - The extension supports the MooBox LM backend only (not upstream
   ComfyUI-Lora-Manager). Links always open the MooBox LM web UI at `/lm-ui/`.
+- The popup and the settings page use the MooBox LM web UI's look: its
+  black / grey / white colours with the monochrome accent (light and dark),
+  type sizes, radii, buttons and form fields. The Civitai card badges use the
+  web UI's success, warning and info colours for in library, queued / paused
+  and downloading.
 
 ### Removed
 
