@@ -99,7 +99,7 @@ describe('product name', () => {
     expect(html).toMatch(/<h1>MooBox LM Companion settings<\/h1>/);
   });
 
-  it('the old name is gone from src/, config and the README title', async () => {
+  it('the old name is gone from src/, config, the README title and docs/DEVELOPMENT.md', async () => {
     for (const file of (await listSources()).filter((f) => /\.(ts|html|css)$/.test(f))) {
       expect(await readSource(`src/${file}`), file).not.toMatch(/LM Civitai/);
     }
@@ -107,6 +107,7 @@ describe('product name', () => {
     const readme = await readSource('README.md');
     expect(readme.split('\n')[0]).toBe('# MooBox LM Companion');
     expect(readme).not.toMatch(/LM Civitai \(private\)/);
+    expect(await readSource('docs/DEVELOPMENT.md')).not.toMatch(/LM Civitai \(private\)/);
   });
 });
 

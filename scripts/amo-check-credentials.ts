@@ -143,7 +143,7 @@ export async function checkAmo(o: CheckOptions): Promise<CheckResult> {
           return { ok: true, versions };
         }
         return fail(
-          `AMO add-on ${o.addonId}: HTTP 404, not found (or not visible to this account). Check the add-on id in config/manifest.ts. For the first submission of a new id set the repository variable AMO_FIRST_SUBMISSION to true (or run the workflow with new_addon: true) and submit the first version by hand in the Developer Hub (README: Migrating ...).`,
+          `AMO add-on ${o.addonId}: HTTP 404, not found (or not visible to this account). Check the add-on id in config/manifest.ts. For the first submission of a new id set the repository variable AMO_FIRST_SUBMISSION to true (or run the workflow with new_addon: true) and submit the first version by hand in the Developer Hub (docs/DEVELOPMENT.md: Migrating ...).`,
         );
       }
       if (res.status === 401 || res.status === 403) {
@@ -171,7 +171,7 @@ export async function checkAmo(o: CheckOptions): Promise<CheckResult> {
     // 3. The version about to be submitted.
     if (o.targetVersion) {
       if (versions.includes(o.targetVersion)) {
-        const msg = `Version ${o.targetVersion} already exists on AMO. AMO accepts a version number only once: bump to the next patch version (see README, Versions and releases).`;
+        const msg = `Version ${o.targetVersion} already exists on AMO. AMO accepts a version number only once: bump to the next patch version (see docs/DEVELOPMENT.md, Versions and releases).`;
         if (o.dryRun) {
           o.log(`::warning::${msg}`);
           return { ok: true, versions };

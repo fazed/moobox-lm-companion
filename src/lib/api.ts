@@ -126,7 +126,7 @@ export class LmApi {
       if (opts.acceptErrorBody && body && typeof body === 'object') return body as T;
       if (res.status === 403) {
         throw new LmApiError(
-          'HTTP 403: ComfyUI rejected the request (origin check). See README: --enable-cors-header.',
+          'HTTP 403: ComfyUI rejected the request (origin check). See the README, "When something does not work": --enable-cors-header.',
           403,
           { endpoint: path },
         );

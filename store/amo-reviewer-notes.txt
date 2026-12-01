@@ -1,5 +1,5 @@
 MooBox LM Companion is a private companion for a self-hosted MooBox LM
-backend (a ComfyUI custom node pack, https://github.com/fazed/comfyui-moobox-lm). On civitai.com, civitai.red and civitai.green
+backend (a ComfyUI custom node pack, https://github.com/fazed/comfyui-moobox). On civitai.com, civitai.red and civitai.green
 it sends Civitai models to the backend's download queue.
 
 Network: the extension talks only to the backend address the user
@@ -18,6 +18,6 @@ Build: Bun 1.4.4 (https://bun.sh) on any OS. Unzip the sources, then:
   bun install --frozen-lockfile
   bun run zip:firefox
 The add-on is .output/firefox-mv3/ (zipped as
-.output/moobox-lm-<version>-firefox.zip). Full instructions: README.md,
-section "Build instructions for Mozilla reviewers". The output was verified
+.output/moobox-lm-<version>-firefox.zip). Full instructions:
+docs/DEVELOPMENT.md, section "Build instructions for Mozilla reviewers". The output was verified
 byte-identical when rebuilt from the sources zip.

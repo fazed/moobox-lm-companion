@@ -159,9 +159,9 @@ describe.each(FILES)('%s (common invariants)', (file) => {
     }
   });
 
-  it('uses the Bun version from the README (1.4.4) wherever Bun is set up', async () => {
-    const readme = await readSource('README.md');
-    expect(readme).toContain('Bun](https://bun.sh) 1.4.4');
+  it('uses the Bun version from docs/DEVELOPMENT.md (1.4.4) wherever Bun is set up', async () => {
+    const dev = await readSource('docs/DEVELOPMENT.md');
+    expect(dev).toContain('Bun](https://bun.sh) 1.4.4');
     const bunSteps = steps(await workflow(file)).filter((s) => s.uses?.startsWith('oven-sh/setup-bun@'));
     expect(bunSteps.length).toBeGreaterThan(0);
     for (const s of bunSteps) expect(String(s.with?.['bun-version'])).toBe('1.4.4');
@@ -394,9 +394,9 @@ describe('release.yml', () => {
     });
   });
 
-  it('documents AMO_FIRST_SUBMISSION in the README', async () => {
-    const readme = await readSource('README.md');
-    expect(readme).toContain('AMO_FIRST_SUBMISSION');
+  it('documents AMO_FIRST_SUBMISSION in docs/DEVELOPMENT.md', async () => {
+    const dev = await readSource('docs/DEVELOPMENT.md');
+    expect(dev).toContain('AMO_FIRST_SUBMISSION');
   });
 
   it('checks the AMO credentials read-only on dispatch (check_amo) and before every real submission', async () => {

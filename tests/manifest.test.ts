@@ -28,12 +28,12 @@ describe('Firefox manifest (AMO signing)', () => {
     expect(firefox.browser_specific_settings?.gecko?.id).toBe(GECKO_ID);
   });
 
-  it('names the current id in the README fact about the add-on id', async () => {
-    const readme = (await readSource('README.md')).replace(/\s+/g, ' ');
-    expect(readme).toContain(`(currently \`${GECKO_ID}\``);
+  it('names the current id in the docs/DEVELOPMENT.md fact about the add-on id', async () => {
+    const dev = (await readSource('docs/DEVELOPMENT.md')).replace(/\s+/g, ' ');
+    expect(dev).toContain(`(currently \`${GECKO_ID}\``);
   });
 
-  it('keeps the old 0.3.x id only in history and in the README migration section', async () => {
+  it('keeps the old 0.3.x id only in history and in the docs/DEVELOPMENT.md migration section', async () => {
     // Built from parts so this test file does not contain the literal itself.
     const OLD_ID = ['lm-civitai', 'private@local'].join('-');
     expect(GECKO_ID).not.toBe(OLD_ID);
@@ -41,17 +41,19 @@ describe('Firefox manifest (AMO signing)', () => {
       readdirSync(p: URL, o: { recursive: true }): string[];
     };
     const root = new URL('../', import.meta.url);
-    const files = ['wxt.config.ts', 'package.json'];
+    const files = ['wxt.config.ts', 'package.json', 'README.md'];
     for (const dir of ['config', 'scripts', 'src', 'store', 'tests', '.github', 'public', 'docs']) {
       for (const f of readdirSync(new URL(`${dir}/`, root), { recursive: true })) {
         const path = `${dir}/${f.replace(/\\/g, '/')}`;
+        // docs/DEVELOPMENT.md is checked section by section below.
+        if (path === 'docs/DEVELOPMENT.md') continue;
         if (/\.(ts|js|json|ya?ml|txt|md|html|css)$/.test(path)) files.push(path);
       }
     }
     for (const file of files) expect(await readSource(file), file).not.toContain(OLD_ID);
 
-    // README: only inside the migration subsection.
-    const sections = (await readSource('README.md')).split(/\n(?=#{2,3} )/);
+    // docs/DEVELOPMENT.md: only inside the migration subsection.
+    const sections = (await readSource('docs/DEVELOPMENT.md')).split(/\n(?=#{2,3} )/);
     const withOld = sections.filter((s) => s.includes(OLD_ID)).map((s) => s.split('\n')[0]);
     expect(withOld).toEqual([`### Migrating from \`${OLD_ID}\` (0.3.x) to \`${GECKO_ID}\` (0.4.0)`]);
   });

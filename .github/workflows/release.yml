@@ -13,7 +13,7 @@
 # Security: read-only token by default, write access only where a release is
 # written; the AMO secrets are read only by the two jobs in the `amo`
 # environment and only in a step's `env:`; no ${{ }} inside run scripts.
-# See README, "Automated releases (GitHub Actions)".
+# See docs/DEVELOPMENT.md, "Automated releases (GitHub Actions)".
 name: Release
 
 on:
@@ -112,7 +112,7 @@ jobs:
           first_var="${AMO_FIRST_SUBMISSION:-}"
           if [ "${NEW_ADDON:-}" = "true" ] || [ "${first_var,,}" = "true" ]; then
             first_submission=true
-            echo "::notice title=First AMO submission::First-submission mode is on (repository variable AMO_FIRST_SUBMISSION or the new_addon input): the add-on id is not on AMO yet. The credential check accepts that, and the AMO signing job is skipped. Submit this version by hand: Developer Hub > Submit a New Add-on > On your own, with the -firefox.zip and -sources.zip from the GitHub Release (README: Migrating to moobox-lm). Then delete the AMO_FIRST_SUBMISSION variable."
+            echo "::notice title=First AMO submission::First-submission mode is on (repository variable AMO_FIRST_SUBMISSION or the new_addon input): the add-on id is not on AMO yet. The credential check accepts that, and the AMO signing job is skipped. Submit this version by hand: Developer Hub > Submit a New Add-on > On your own, with the -firefox.zip and -sources.zip from the GitHub Release (docs/DEVELOPMENT.md: Migrating to moobox-lm). Then delete the AMO_FIRST_SUBMISSION variable."
           fi
           {
             echo "checkout_ref=$checkout_ref"
@@ -244,7 +244,7 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=AMO check skipped::The AMO API secrets are not configured (README: Automated releases, one-time setup)."
+            echo "::notice title=AMO check skipped::The AMO API secrets are not configured (docs/DEVELOPMENT.md: Automated releases, one-time setup)."
           fi
 
       - name: Check out
@@ -294,7 +294,7 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=AMO signing skipped::The AMO API secrets are not configured (README: Automated releases, one-time setup). Upload the Firefox and sources zips from the GitHub Release by hand."
+            echo "::notice title=AMO signing skipped::The AMO API secrets are not configured (docs/DEVELOPMENT.md: Automated releases, one-time setup). Upload the Firefox and sources zips from the GitHub Release by hand."
           fi
 
       - name: Check out (reviewer notes and scripts)
@@ -367,12 +367,12 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             if grep -qiE 'already exists|uploaded before|already been (used|uploaded)' amo/sign.log; then
-              echo "::error title=Version already on AMO::Version $VERSION was already submitted to AMO. AMO accepts a version number only once: bump to the next patch version and release again (README: Versions and releases)."
+              echo "::error title=Version already on AMO::Version $VERSION was already submitted to AMO. AMO accepts a version number only once: bump to the next patch version and release again (docs/DEVELOPMENT.md: Versions and releases)."
             elif grep -qi 'validation failed' amo/sign.log; then
               echo "::error title=AMO validation failed::AMO's validator rejected $VERSION; the validation report is in the log above. Fix the problem and release a new patch version (this version number may be used up)."
               grep -oE 'https://addons\.mozilla\.org/[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+' amo/sign.log | sort -u || true
             elif grep -qi 'timeout exceeded' amo/sign.log; then
-              echo "::error title=Signing not finished in time::$VERSION is submitted but not signed yet (Mozilla may be reviewing it by hand). Do NOT re-run this job: download the signed .xpi from the Developer Hub once approved and attach it to the GitHub Release (README: Automated releases)."
+              echo "::error title=Signing not finished in time::$VERSION is submitted but not signed yet (Mozilla may be reviewing it by hand). Do NOT re-run this job: download the signed .xpi from the Developer Hub once approved and attach it to the GitHub Release (docs/DEVELOPMENT.md: Automated releases)."
               grep -oE 'https://addons\.mozilla\.org/[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+' amo/sign.log | sort -u || true
             else
               echo "::error title=AMO signing failed::web-ext sign exited with status $status; see the log above."

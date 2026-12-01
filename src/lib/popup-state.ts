@@ -181,7 +181,7 @@ export function describeFailure(failure: ErrorInfo, backendUrl: string, healthOk
         heading: 'ComfyUI rejected the request (origin check)',
         summary,
         detail: 'HTTP 403 from ComfyUI.',
-        hint: `Start ComfyUI with --enable-cors-header (see README, Troubleshooting).${permissionHint(backendUrl)}`,
+        hint: `Start ComfyUI with --enable-cors-header (see the README, "When something does not work").${permissionHint(backendUrl)}`,
       };
     case 'csrf-blocked':
       return {

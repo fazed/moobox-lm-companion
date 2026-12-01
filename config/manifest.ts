@@ -10,7 +10,7 @@
  * identify the add-on by this id, so a new id is a different add-on (existing
  * installs do not upgrade and lose their stored settings, and the first AMO
  * submission is manual). Changed once, in 0.4.0, to match the product name;
- * see the README, "Migrating from ... to moobox-lm@local".
+ * see docs/DEVELOPMENT.md, "Migrating from ... to moobox-lm@local".
  */
 export const GECKO_ID = 'moobox-lm@local';
 

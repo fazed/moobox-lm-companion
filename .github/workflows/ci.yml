@@ -1,5 +1,5 @@
 # CI: tests and both builds on every push to main and every pull request.
-# Read-only token, no secrets. See README, "Automated releases (GitHub Actions)".
+# Read-only token, no secrets. See docs/DEVELOPMENT.md, "Automated releases (GitHub Actions)".
 name: CI
 
 on:
