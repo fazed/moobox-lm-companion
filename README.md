@@ -9,10 +9,8 @@ model pages, shows which models you already have, and lets you follow your
 downloads from the toolbar. The actual downloading is done by MooBox LM on your
 own computer, not by the browser.
 
-It works with **MooBox LM only** (a modified version of
-[ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) by
-Will Miao), not with the original or other forks. It has no account, trial or
-analytics, and collects no data.
+It works with **MooBox LM only**. It has no account, trial or analytics, and
+collects no data.
 
 ## What it looks like
 
@@ -113,7 +111,7 @@ The popup and settings page tell you what is wrong. The usual causes:
 | *Civitai is rate limiting MooBox LM* | Wait a minute; the queue continues on its own. |
 | *Host not allowed* | The address uses a hostname MooBox LM does not trust. Use the IP address (`127.0.0.1:8188`), or add the hostname to MooBox LM's `allowed_hosts` setting. |
 | *Blocked the request as cross-site* or a plain 403 | Update MooBox LM and the extension, restart ComfyUI and reload the extension. If it still happens, start ComfyUI with `--enable-cors-header`. |
-| *This MooBox LM version doesn't support …* | MooBox LM is too old (or is another Lora Manager). Update it. |
+| *This MooBox LM version doesn't support …* | Your MooBox LM is too old. Update it. |
 
 On Firefox, **Ctrl+Shift+H** is also the shortcut for the history window; use
 the toggle in the settings instead.
