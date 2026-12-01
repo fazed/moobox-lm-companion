@@ -1,5 +1,5 @@
 {
-  "name": "lora-manager-browser-extension",
+  "name": "moobox-lm-companion",
   "description": "Private Civitai companion for the MooBox LM backend",
   "private": true,
   "version": "0.5.0",
