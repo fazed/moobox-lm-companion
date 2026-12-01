@@ -9,6 +9,13 @@ only are a patch bump). See *Versions and releases* in the README.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+**Breaking**: the extension is renamed and works only with the MooBox LM
+backend; upstream ComfyUI-Lora-Manager is no longer supported, and the
+*LoRA Manager interface* setting is gone. The Firefox add-on id is unchanged,
+so the signed `.xpi` upgrades 0.4.x in place and keeps its settings.
+
 ### Changed
 
 - The extension is now **MooBox LM Companion** (manifest name, toolbar title,
@@ -240,7 +247,8 @@ ComfyUI LoRA Manager backend (fork with a server-side download queue).
 - English user interface throughout.
 - Unit tests (vitest) and Bun-based builds for Chrome and Firefox.
 
-[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/fazed/lora-manager-browser-extension/compare/v0.3.1...v0.4.0
