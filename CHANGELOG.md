@@ -12,7 +12,7 @@ only are a patch bump). See *Versions and releases* in [docs/DEVELOPMENT.md](doc
 ### Changed
 
 - README rewritten in plain language; the technical documentation moved to docs/DEVELOPMENT.md.
-- README: screenshots.
+- README: popup screenshot showing light and dark mode.
 
 ## [0.5.0] - 2026-12-01
 

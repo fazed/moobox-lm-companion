@@ -14,10 +14,11 @@ collects no data.
 
 ## What it looks like
 
-The toolbar popup, with a download in progress, two models waiting in the
-queue and recent downloads in the history (example data):
+The toolbar popup in light and dark mode (split diagonally), with a download
+in progress, two models waiting in the queue and recent downloads in the
+history (example data):
 
-![The MooBox LM Companion toolbar popup: connected to MooBox LM, one active download at 62 percent, two waiting downloads and three completed downloads in the history](docs/screenshots/popup.png)
+![The MooBox LM Companion toolbar popup, light mode in the upper left and dark mode in the lower right: connected to MooBox LM, one active download at 62 percent, two waiting downloads and three completed downloads in the history](docs/screenshots/popup.png)
 
 ## What you can do
 
